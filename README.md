@@ -1,9 +1,15 @@
-# CheatSheet
+<p align="center">
+  <img src="docs/media/logo.png" alt="CheatSheet Logo" width="84" />
+</p>
 
-[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/8.0)
-[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?logo=windows&logoColor=white)](https://github.com/BitMantis01/CheatSheet/releases/latest)
-[![Release](https://img.shields.io/github/v/release/BitMantis01/CheatSheet?label=Release&color=0284C7)](https://github.com/BitMantis01/CheatSheet/releases/latest)
-[![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+<h1 align="center">CheatSheet</h1>
+
+<p align="center">
+  <a href="https://dotnet.microsoft.com/download/dotnet/8.0"><img src="https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 8" /></a>
+  <a href="https://github.com/BitMantis01/CheatSheet/releases/latest"><img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?logo=windows&logoColor=white" alt="Windows 10/11" /></a>
+  <a href="https://github.com/BitMantis01/CheatSheet/releases/latest"><img src="https://img.shields.io/github/v/release/BitMantis01/CheatSheet?label=Release&color=0284C7" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" /></a>
+</p>
 
 A lightweight native Windows desktop study assistant and screen-reference utility that captures any region on your screen, asks an AI vision model to explain or solve what is shown, and displays the result in a clean, click-through overlay beside your cursor.
 

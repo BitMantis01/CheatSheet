@@ -1,7 +1,9 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Resources;
 using CheatSheet.Core.Models;
 
 namespace CheatSheet.App.UI;
@@ -123,6 +125,31 @@ public sealed class TrayIconHost : IDisposable
         DashboardRequested?.Invoke(this, EventArgs.Empty);
 
     private static Icon CreateTrayIcon()
+    {
+        return TryLoadEmbeddedTrayIcon() ?? CreateFallbackTrayIcon();
+    }
+
+    private static Icon? TryLoadEmbeddedTrayIcon()
+    {
+        try
+        {
+            var iconUri = new Uri("pack://application:,,,/Assets/CheatSheet.ico", UriKind.Absolute);
+            StreamResourceInfo? resourceInfo = System.Windows.Application.GetResourceStream(iconUri);
+            if (resourceInfo is null)
+            {
+                return null;
+            }
+
+            using Stream resourceStream = resourceInfo.Stream;
+            return new Icon(resourceStream, new Size(IconSizePixels, IconSizePixels));
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static Icon CreateFallbackTrayIcon()
     {
         using var bitmap = new Bitmap(IconSizePixels, IconSizePixels);
         using (Graphics graphics = Graphics.FromImage(bitmap))

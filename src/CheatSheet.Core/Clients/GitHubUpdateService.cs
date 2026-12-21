@@ -113,7 +113,7 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
                 .ReadAsStringAsync(timeoutCts.Token)
                 .ConfigureAwait(false);
 
-            return ParseReleasePayload(payloadJson);
+            return ParseReleasePayload(payloadJson, hasToken: !string.IsNullOrEmpty(token));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -284,13 +284,13 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
                 return UpdateCheckResult.Failure(
                     UpdateCheckStatus.AuthenticationRequired,
                     CurrentVersion,
-                    "GitHub authentication failed. For private repositories, configure a read-only GitHub token (Contents: Read) in Settings -> Updates.");
+                    "GitHub authentication failed. The configured GitHub token may be invalid or expired. Clear it in Settings -> Updates for public repositories, or provide a token with Contents: Read access for private repositories.");
 
             case HttpStatusCode.NotFound when !hasToken:
                 return UpdateCheckResult.Failure(
                     UpdateCheckStatus.AuthenticationRequired,
                     CurrentVersion,
-                    "Repository or release is not accessible without authentication. Private repositories require a read-only GitHub token (Contents: Read) in Settings -> Updates.");
+                    "No published release was found for this repository, or the repository is private or does not exist. For private repositories, add a read-only GitHub token (Contents: Read) in Settings -> Updates.");
 
             case HttpStatusCode.NotFound:
                 return UpdateCheckResult.Failure(
@@ -313,10 +313,14 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
                         "GitHub API rate limit exceeded. Try again later or configure a GitHub token in Settings -> Updates.");
                 }
 
+                string forbiddenMessage = hasToken
+                    ? "GitHub rejected access (HTTP 403). Ensure your read-only GitHub token has Contents: Read permission in Settings -> Updates."
+                    : "GitHub rejected access (HTTP 403). If this repository is private, add a read-only GitHub token (Contents: Read) in Settings -> Updates.";
+
                 return UpdateCheckResult.Failure(
                     UpdateCheckStatus.AuthenticationRequired,
                     CurrentVersion,
-                    "GitHub rejected access (HTTP 403). Ensure your read-only GitHub token has Contents: Read permission in Settings -> Updates.");
+                    forbiddenMessage);
 
             default:
                 int statusCode = (int)response.StatusCode;
@@ -329,7 +333,7 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
         }
     }
 
-    private UpdateCheckResult ParseReleasePayload(string payloadJson)
+    private UpdateCheckResult ParseReleasePayload(string payloadJson, bool hasToken)
     {
         GitHubReleaseDto? release = JsonSerializer.Deserialize<GitHubReleaseDto>(payloadJson, SerializerOptions);
         if (release is null || string.IsNullOrWhiteSpace(release.TagName))
@@ -376,7 +380,7 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
                 $"Release {release.TagName} does not contain a Windows executable (.exe) asset.");
         }
 
-        string assetDownloadUrl = ResolveAssetDownloadUrl(executableAsset);
+        string assetDownloadUrl = ResolveAssetDownloadUrl(executableAsset, hasToken);
         if (string.IsNullOrWhiteSpace(assetDownloadUrl))
         {
             return UpdateCheckResult.Failure(
@@ -388,7 +392,7 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
         GitHubReleaseAssetDto? checksumAsset = SelectChecksumAsset(assets, executableAsset.Name);
         string checksumDownloadUrl = checksumAsset is null
             ? string.Empty
-            : ResolveAssetDownloadUrl(checksumAsset);
+            : ResolveAssetDownloadUrl(checksumAsset, hasToken);
 
         return UpdateCheckResult.Available(
             currentVersion: CurrentVersion,
@@ -445,7 +449,7 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
             }
 
             Uri nextUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
-            ValidateHttpUri(nextUri);
+            ValidateHttpsUri(nextUri);
 
             sendGitHubAuth = sendGitHubAuth && ShouldPreserveAuthentication(currentUri, nextUri);
             currentUri = nextUri;
@@ -541,7 +545,7 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
             throw new InvalidOperationException("Checksum download URL is invalid.");
         }
 
-        ValidateHttpUri(checksumUri);
+        ValidateHttpsUri(checksumUri);
 
         using HttpResponseMessage response = await SendAssetRequestFollowingRedirectsAsync(
             checksumUri,
@@ -574,7 +578,7 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
             throw new ArgumentException("Update result must contain a valid absolute AssetDownloadUrl.", nameof(update));
         }
 
-        ValidateHttpUri(assetUri);
+        ValidateHttpsUri(assetUri);
 
         if (string.IsNullOrWhiteSpace(update.AssetName))
         {
@@ -591,12 +595,11 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
         return assetUri;
     }
 
-    private static void ValidateHttpUri(Uri uri)
+    private static void ValidateHttpsUri(Uri uri)
     {
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"Unsupported URI scheme '{uri.Scheme}'.");
+            throw new InvalidOperationException($"Unsupported URI scheme '{uri.Scheme}'. Only HTTPS URLs are allowed for updates.");
         }
     }
 
@@ -705,10 +708,20 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
         return sumsFileAsset ?? fallbackSha256Asset;
     }
 
-    private static string ResolveAssetDownloadUrl(GitHubReleaseAssetDto asset) =>
-        !string.IsNullOrWhiteSpace(asset.Url)
-            ? asset.Url.Trim()
-            : asset.BrowserDownloadUrl?.Trim() ?? string.Empty;
+    // Authenticated requests use the API asset endpoint (required for private repos);
+    // unauthenticated public-repo requests prefer browser_download_url to conserve API rate limit quota.
+    private static string ResolveAssetDownloadUrl(GitHubReleaseAssetDto asset, bool hasToken)
+    {
+        string? preferredUrl = hasToken ? asset.Url : asset.BrowserDownloadUrl;
+        string? fallbackUrl = hasToken ? asset.BrowserDownloadUrl : asset.Url;
+
+        if (!string.IsNullOrWhiteSpace(preferredUrl))
+        {
+            return preferredUrl.Trim();
+        }
+
+        return fallbackUrl?.Trim() ?? string.Empty;
+    }
 
     private static bool IsRedirectStatusCode(HttpStatusCode statusCode) =>
         statusCode is HttpStatusCode.MovedPermanently

@@ -16,7 +16,7 @@ public sealed class AppSettingsTests
     };
 
     [Fact]
-    public void Defaults_IncludePrimaryFallbackModelsAndStealthSelectionBox()
+    public void Defaults_IncludePrimaryFallbackModelsAndMinimalSelectionBox()
     {
         var settings = new AppSettings();
 

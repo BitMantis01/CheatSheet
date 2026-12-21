@@ -741,14 +741,19 @@
                                 <ColumnDefinition Width="150" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="GitHub Access Token" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Grid.Column="0"
+                                       Text="GitHub Access Token (Optional)"
+                                       Style="{StaticResource FieldLabelStyle}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,8,0" />
                             <PasswordBox x:Name="GitHubTokenPasswordBox"
                                          Grid.Column="1"
                                          Padding="8,6"
                                          FontSize="12.5"
-                                         BorderBrush="#CBD5E1" />
+                                         BorderBrush="#CBD5E1"
+                                         VerticalAlignment="Center" />
                         </Grid>
-                        <TextBlock Text="Needed for private repo updates: Fine-Grained PAT with Contents (Read-only) permission."
+                        <TextBlock Text="Not needed for the public CheatSheet repo. Only needed for private forks or higher GitHub API rate limits (Fine-Grained PAT, Contents: Read)."
                                    Style="{StaticResource HintTextStyle}"
                                    Margin="150,0,0,14" />
 

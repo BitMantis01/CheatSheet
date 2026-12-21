@@ -372,7 +372,7 @@
                                    Foreground="#FCD34D" />
                     </StackPanel>
                 </Border>
-                <TextBlock Text="Connect GitHub to check for private updates"
+                <TextBlock Text="GitHub access needed for this repository"
                            FontFamily="Segoe UI"
                            FontSize="15.5"
                            FontWeight="SemiBold"
@@ -386,7 +386,7 @@
                         Padding="14,12">
                     <StackPanel>
                         <TextBlock x:Name="AuthGuidanceText"
-                                   Text="This repository appears to be private or requires a valid token. Create a Fine-Grained GitHub Personal Access Token with Contents (Read-only) access to BitMantis01/CheatSheet, then paste it in Settings → Updates."
+                                   Text="No GitHub token is needed for the public BitMantis01/CheatSheet repository. Add a Fine-Grained GitHub Personal Access Token (Contents: Read-only) in Settings → Updates only for private repositories/forks, or clear any expired token."
                                    FontFamily="Segoe UI"
                                    FontSize="12.5"
                                    Foreground="#CBD5E1"

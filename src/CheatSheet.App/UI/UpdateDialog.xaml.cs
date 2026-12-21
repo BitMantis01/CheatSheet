@@ -331,7 +331,7 @@ public partial class UpdateDialog : WpfWindow
         SetActivePanel(UpdateDialogState.AuthenticationRequired);
         string repoLabel = ResolveRepositoryLabel(_getCurrentSettings().UpdateRepository);
         AuthGuidanceText.Text =
-            $"To check and install updates from the private repository ({repoLabel}), create a Fine-Grained GitHub Personal Access Token with Contents (Read-only) permission, then paste it in Settings → Updates.";
+            $"No GitHub token is needed for public repositories with published releases. For private repositories or forks ({repoLabel}), create a Fine-Grained GitHub Personal Access Token with Contents (Read-only) permission in Settings → Updates — or clear any expired token saved there.";
         AuthDetailText.Text = result.ErrorMessage;
 
         OpenGitHubButton.Visibility = WpfVisibility.Collapsed;

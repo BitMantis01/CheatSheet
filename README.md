@@ -1,47 +1,135 @@
 # CheatSheet
 
-A lightweight Windows desktop overlay utility that captures a screen region, solves or explains what is inside with AI vision models, and displays the answer near your cursor.
+[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/8.0)
+[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?logo=windows&logoColor=white)](https://github.com/BitMantis01/CheatSheet/releases/latest)
+[![Release](https://img.shields.io/github/v/release/BitMantis01/CheatSheet?label=Release&color=0284C7)](https://github.com/BitMantis01/CheatSheet/releases/latest)
+[![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## Features
+A lightweight native Windows desktop study assistant and screen-reference utility that captures any region on your screen, asks an AI vision model to explain or solve what is shown, and displays the result in a clean, click-through overlay beside your cursor.
 
-- **Instant Region Capture**: Global hotkey triggers a subtle, customizable selection box across monitors.
-- **Multi-Provider AI Routing**: Supports **Gemini** and **DeepSeek** vision models with optional automatic fallback on errors or rate limits.
-- **Stealth Floating Overlay**: Configurable opacity, max width, font size, cursor offset, Dark/Light theme, and transparent text-only mode.
-- **History & Logs Dashboard**: Inspect the latest 20 captures, copy answers or full explanations, replay results on the overlay, and filter application logs.
-- **DPAPI-Encrypted Secrets**: API keys and the optional GitHub update token are encrypted locally with Windows DPAPI.
-- **One-Click Self-Updates**: Check, download, SHA-256 verify, swap, and restart directly from GitHub Releases.
+> [!CAUTION]
+> **Academic Integrity & Ethical Use Warning**
+>
+> CheatSheet is intended strictly as a personal **study assistant, homework review tool, and quick screen-reference utility**. **Do NOT use CheatSheet to cheat on exams, proctored tests, certifications, interviews, or graded assessments.** You are solely responsible for complying with your school, university, employer, testing provider, and platform policies.
 
-## Default Shortcuts
+---
 
-| Action | Default Shortcut |
-| --- | --- |
-| Capture screen region | `Ctrl + Alt + C` |
-| Dismiss active overlay | `Ctrl + Alt + X` (or `Esc` while active) |
+## What It Is & What It's For
 
-Both global hotkeys can be customized in **Settings → Hotkeys**.
+Sometimes you hit a problem, formula, stack trace, or dense diagram on screen where copying text doesn't work or alt-tabbing breaks your focus. CheatSheet gives you a fast, zero-clutter **snip-to-AI overlay** right where you're looking:
 
-## Download & Run
+- **Studying math, physics, or science:** Snip a worked problem or textbook equation to check your steps and see a clean, concise walkthrough with Unicode math symbols.
+- **Understanding unfamiliar code & errors:** Capture a compiler error, terminal output, or snippet inside an image/slide to get a quick explanation without leaving your editor.
+- **Reviewing dense diagrams & docs:** Select charts, tables, PDF figures, or UI screenshots to summarize key takeaways on the spot.
 
-1. Open the repository's **Releases** page on GitHub.
-2. Download `CheatSheet.exe` (self-contained single-file Windows x64 executable — no separate .NET runtime required).
-3. Run `CheatSheet.exe`. On first launch, configure at least one AI provider API key in **Settings**.
-4. Optionally enable **Start automatically with Windows** in **Settings → Startup**.
+---
 
-## Configuring One-Click Updates (Private Repository)
+## Demo in Action
 
-Because `BitMantis01/CheatSheet` is a private repository, in-app update checks and downloads require a read-only GitHub token:
+Press `Ctrl + Alt + C`, drag the minimal black dashed selection box around a question, wait for `Thinking…`, and read the answer card right beside your cursor — click-through so it never gets in your way. Press `Esc` to dismiss.
 
-1. In GitHub, go to **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. Under **Repository access**, select **Only select repositories** → `BitMantis01/CheatSheet`.
-3. Under **Repository permissions**, set **Contents** to **Read-only**.
-4. Generate and copy the token.
-5. In CheatSheet, open **Settings → Updates (GitHub Releases)**:
-   - Confirm **GitHub Repository** is `BitMantis01/CheatSheet`.
-   - Paste the token into **GitHub Access Token**.
-   - Click **Save**.
-6. Click **Check for Updates** from the Dashboard header, Settings, or system tray menu. When a token is saved, CheatSheet also performs a quiet background check shortly after startup and highlights the Dashboard button if a newer version is available.
+![CheatSheet Demo](docs/media/demo.gif)
 
-## Building & Testing Locally
+---
+
+## Screenshots
+
+### Dashboard (History, Live Logs & One-Click Updates)
+Review your past 20 captures, copy final answers or full explanations, replay any result on the overlay, inspect live logs, and check for updates directly from the header.
+
+![CheatSheet Dashboard](docs/media/dashboard.png)
+
+### Settings (Overlay, Selection Box, AI Routing & Startup)
+Tune transparency, transparent text-only mode, font size, cursor offset, dashed selection box style with live preview, Main & Fallback AI models, DPAPI-encrypted API keys, global hotkeys, and Windows Auto-Startup.
+
+![CheatSheet Settings](docs/media/settings.png)
+
+### Overlay Modes (Solid Card vs. Transparent Text-Only)
+Switch between a crisp Solid Dark (or Light) card and a clean Transparent Text-Only overlay depending on what's behind your cursor.
+
+![Overlay Modes](docs/media/overlay-modes.png)
+
+---
+
+## Key Features
+
+- **Native & Lightweight:** Built in C# / .NET 8 WPF (~25–35 MB RAM typical usage) with **zero browser engine** (no Electron or WebView2).
+- **Global Hotkeys:** Capture any region on any monitor with `Ctrl + Alt + C` and dismiss with `Ctrl + Alt + X` or `Esc` (both customizable).
+- **Customizable Minimal Selection Box:** Choose outline style (dashed/dotted/solid), color, thickness, opacity, and optional subtle fill with an inline live preview.
+- **Click-Through Cursor-Following Overlay:** Pure non-activating, click-through overlay (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`) with configurable opacity, max width, font size, cursor offset, Dark/Light themes, and **Transparent Text-Only** mode.
+- **Flexible Main & Fallback AI Routing:** Configure a primary Gemini or DeepSeek vision model plus an optional automatic fallback triggered on HTTP 503, rate limits, timeouts, or provider errors.
+- **Past-20 History & Live Logs Dashboard:** Browse the last 20 captures, copy answers or explanations with one click, replay past answers on the overlay, and monitor live application logs.
+- **Windows Auto-Startup:** Optionally launch quietly minimized to the system tray at Windows sign-in so global hotkeys are immediately ready.
+- **One-Click Verified Self-Updater:** Checks GitHub Releases automatically with **no token required**, downloads the update, validates the PE executable header and **SHA-256 checksum**, swaps in place, and restarts.
+
+---
+
+## Quick Setup (No Coding / No .NET Install Required)
+
+1. **Download `CheatSheet.exe`** from the [Latest Release](https://github.com/BitMantis01/CheatSheet/releases/latest).
+   It is a self-contained single-file Windows x64 executable — no separate .NET runtime installation is needed.
+2. **Run `CheatSheet.exe`.**
+   > **Windows SmartScreen note:** Because `CheatSheet.exe` is an unsigned open-source release, Windows may display *"Windows protected your PC"*. Click **More info → Run anyway** if you trust this repository (you can also verify the SHA-256 checksum published alongside the release or build from source below).
+3. **Add an API key in Settings** (Settings opens automatically on first launch):
+   - **Gemini (free tier available, no credit card required):** Get a key at [Google AI Studio](https://aistudio.google.com), paste it into **Gemini API Key**.
+   - **DeepSeek (optional, great as main or fallback):** Get a key at [DeepSeek Platform](https://platform.deepseek.com), paste it into **DeepSeek API Key**.
+   - Keys are encrypted locally with Windows **DPAPI** before being written to disk.
+4. **Capture and review:** Press `Ctrl + Alt + C`, drag over any question or diagram, read the answer and explanation beside your cursor, and press `Esc` to dismiss.
+
+---
+
+## Supported AI Models
+
+| Provider | Model ID | Notes |
+| --- | --- | --- |
+| **Gemini** | `gemini-4-hydrogen` | Default primary model; fast, accurate multimodal reasoning |
+| **Gemini** | `gemini-3.5-flash-lite` | Lightweight preset optimized for speed |
+| **Gemini** | `gemma-4-31b-it` | Open-weights multimodal Gemma preset via Gemini API |
+| **DeepSeek** | `deepseek-flash` | Default fallback model (also usable as primary) |
+
+You can also type any compatible custom model ID directly into the **Main** or **Fallback** model combo box in **Settings → AI Models & Fallback**.
+
+---
+
+## Controls & Keyboard Shortcuts
+
+| Action | Default Shortcut | Notes |
+| --- | --- | --- |
+| Capture screen region | `Ctrl + Alt + C` | Global hotkey; works across monitors (customizable) |
+| Dismiss active overlay | `Ctrl + Alt + X` | Global hotkey (customizable) |
+| Quick dismiss while active | `Esc` | Intercepted only while selection/overlay is active; untouched when idle |
+| Cancel active drag capture | Right-click or `Esc` | Exits selection mode without sending an image |
+| Open Dashboard / Settings / Check Updates | Tray icon menu | Right-click the CheatSheet icon in the Windows system tray |
+
+---
+
+## One-Click Updates
+
+Updates work **out of the box with zero configuration** on the public `BitMantis01/CheatSheet` repository:
+
+- Shortly after startup, CheatSheet runs a quiet background check against GitHub Releases (using unauthenticated requests and direct `browser_download_url` downloads) and highlights the **Update** button in the Dashboard if a newer version is available.
+- You can also click **Check for Updates** anytime from the **Dashboard header**, **Settings → Updates**, or the **system tray menu**.
+- Downloaded binaries are verified to be valid Windows PE executables and checked against the release's `CheatSheet.exe.sha256` checksum before swapping and restarting.
+- **GitHub Access Token (Optional):** Not needed for the public CheatSheet repo. Only provide a Fine-Grained Personal Access Token (`Contents: Read`) if you point **GitHub Repository** at a private fork or hit GitHub's unauthenticated API rate limit.
+
+---
+
+## Privacy & Security
+
+- **Screenshots stay in memory:** Captured regions are encoded as in-memory PNG bytes and sent straight to your configured AI provider — CheatSheet never saves screenshots to disk.
+- **DPAPI-encrypted local secrets:** Your Gemini API key, DeepSeek API key, and optional GitHub token are encrypted with Windows **DPAPI** (bound to your Windows user profile) before being stored.
+- **No server-side storage on Gemini:** Requests to the Gemini Interactions API explicitly set `store: false`.
+- **Verified HTTPS-only updates:** Update downloads and redirects enforce strict **HTTPS**, strip `Authorization` headers on cross-host redirects, verify the Windows PE header, and validate the release's **SHA-256** checksum before replacing the executable.
+- **Local files stored in `%AppData%\CheatSheet\`:**
+  - `settings.json` — Preferences, model selections, hotkeys, and DPAPI-encrypted keys
+  - `history.json` — Text-only history of your past 20 answers & explanations (no images)
+  - `app.log` — Rotating application log (1 MB cap)
+  - `error.log` — Fallback log written only on unhandled crashes
+- **AI provider data policy note:** Images you capture are sent directly to Google (Gemini) or DeepSeek using your own API key. Check your provider's terms — free-tier API plans (such as Google AI Studio's free tier) may review or use submitted data under their respective policies. Avoid capturing passwords, private tokens, or confidential documents.
+
+---
+
+## Building from Source & Release Automation
 
 Requires the **.NET 8 SDK** on Windows.
 
@@ -51,11 +139,23 @@ dotnet build CheatSheet.sln -c Release
 dotnet test tests/CheatSheet.Tests/CheatSheet.Tests.csproj -c Release
 ```
 
-## Cutting a Release
+### Release Automation
+Pushing a semantic version tag matching `v*` (e.g. `v1.0.1` or `v1.1.0-beta.1`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which:
 
-Push a version tag matching `v*` to trigger the GitHub Actions workflow (`.github/workflows/release.yml`), which runs tests, publishes the single-file `CheatSheet.exe`, generates `CheatSheet.exe.sha256`, and creates the GitHub Release:
+1. Validates the tag against strict semantic versioning (`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`).
+2. Restores dependencies and runs the full unit test suite.
+3. Publishes a compressed, self-contained, single-file `win-x64` `CheatSheet.exe` with debug symbols stripped.
+4. Generates `CheatSheet.exe.sha256` and publishes both assets to a new GitHub Release.
 
-```powershell
-git tag v1.0.1
-git push --tags
-```
+---
+
+## Issues & Contributions Policy
+
+- **Bug reports & feature requests:** Everyone is welcome to open an [Issue](https://github.com/BitMantis01/CheatSheet/issues/new/choose) using the provided bug report or feature request templates.
+- **Pull requests:** Direct pull requests are restricted to repository contributors. External pull requests are automatically closed by repository workflow with a pointer to open an Issue instead.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE) — Copyright (c) 2026 BitMantis01.

@@ -280,14 +280,13 @@ public partial class App : WpfApplication
 
     private void StartBackgroundUpdateCheckIfConfigured()
     {
-        if (_sessionController is null || _secretProtector is null || _updateService is null)
+        if (_sessionController is null || _updateService is null)
         {
             return;
         }
 
         AppSettings settings = _sessionController.CurrentSettings;
-        string gitHubToken = _secretProtector.Unprotect(settings.EncryptedGitHubToken);
-        if (string.IsNullOrWhiteSpace(gitHubToken))
+        if (string.IsNullOrWhiteSpace(settings.UpdateRepository))
         {
             return;
         }

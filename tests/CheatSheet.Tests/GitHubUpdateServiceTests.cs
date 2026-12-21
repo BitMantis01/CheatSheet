@@ -57,7 +57,7 @@ public sealed class GitHubUpdateServiceTests
         AppSettings settings = new()
         {
             UpdateRepository = SampleRepository,
-            EncryptedGitHubToken = "enc:ghp_secret_token"
+            EncryptedGitHubToken = "enc:test-token-alpha"
         };
 
         UpdateCheckResult result = await service.CheckForUpdatesAsync(settings);
@@ -77,7 +77,7 @@ public sealed class GitHubUpdateServiceTests
         Assert.NotNull(capturedRequest);
         Assert.Equal("https://api.github.com/repos/octocat/CheatSheet/releases/latest", capturedRequest!.RequestUri!.ToString());
         Assert.Equal("Bearer", capturedRequest.Headers.Authorization?.Scheme);
-        Assert.Equal("ghp_secret_token", capturedRequest.Headers.Authorization?.Parameter);
+        Assert.Equal("test-token-alpha", capturedRequest.Headers.Authorization?.Parameter);
         Assert.Contains("CheatSheet/1.0.0", capturedRequest.Headers.UserAgent.ToString());
         Assert.Contains(capturedRequest.Headers.Accept, a => a.MediaType == "application/vnd.github+json");
         Assert.True(capturedRequest.Headers.TryGetValues("X-GitHub-Api-Version", out IEnumerable<string>? apiVersions));
@@ -166,6 +166,95 @@ public sealed class GitHubUpdateServiceTests
     }
 
     [Fact]
+    public async Task CheckForUpdatesAsync_AnonymousNotFound_ExplainsNoReleaseOrPrivateRepo()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(CreateJsonResponse(HttpStatusCode.NotFound, """{"message":"Not Found"}""")));
+
+        using HttpClient httpClient = new(handler);
+        using GitHubUpdateService service = new("1.0.0", new PassThroughSecretProtector(), httpClient);
+
+        UpdateCheckResult result = await service.CheckForUpdatesAsync(new AppSettings
+        {
+            UpdateRepository = SampleRepository,
+            EncryptedGitHubToken = string.Empty
+        });
+
+        Assert.Equal(UpdateCheckStatus.AuthenticationRequired, result.Status);
+        Assert.Contains("No published release", result.ErrorMessage);
+        Assert.Contains("private", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_Unauthorized_SuggestsClearingTokenForPublicRepos()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(CreateJsonResponse(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}""")));
+
+        using HttpClient httpClient = new(handler);
+        using GitHubUpdateService service = new("1.0.0", new PassThroughSecretProtector(), httpClient);
+
+        UpdateCheckResult result = await service.CheckForUpdatesAsync(new AppSettings
+        {
+            UpdateRepository = SampleRepository,
+            EncryptedGitHubToken = "enc:test-expired-token"
+        });
+
+        Assert.Equal(UpdateCheckStatus.AuthenticationRequired, result.Status);
+        Assert.Contains("Clear it", result.ErrorMessage);
+        Assert.Contains("public repositories", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_UnauthenticatedPublicRepo_PrefersBrowserDownloadUrlAndOmitsAuth()
+    {
+        const string releaseJson = """
+        {
+          "tag_name": "v1.2.0",
+          "name": "CheatSheet v1.2.0",
+          "body": "Public release",
+          "html_url": "https://github.com/octocat/CheatSheet/releases/tag/v1.2.0",
+          "assets": [
+            {
+              "name": "CheatSheet.exe",
+              "url": "https://api.github.com/repos/octocat/CheatSheet/releases/assets/201",
+              "browser_download_url": "https://github.com/octocat/CheatSheet/releases/download/v1.2.0/CheatSheet.exe",
+              "size": 52428800
+            },
+            {
+              "name": "CheatSheet.exe.sha256",
+              "url": "https://api.github.com/repos/octocat/CheatSheet/releases/assets/202",
+              "browser_download_url": "https://github.com/octocat/CheatSheet/releases/download/v1.2.0/CheatSheet.exe.sha256",
+              "size": 84
+            }
+          ]
+        }
+        """;
+
+        HttpRequestMessage? capturedRequest = null;
+        StubHttpMessageHandler handler = new((request, _) =>
+        {
+            capturedRequest = request;
+            return Task.FromResult(CreateJsonResponse(HttpStatusCode.OK, releaseJson));
+        });
+
+        using HttpClient httpClient = new(handler);
+        using GitHubUpdateService service = new("1.0.0", new PassThroughSecretProtector(), httpClient);
+
+        UpdateCheckResult result = await service.CheckForUpdatesAsync(new AppSettings
+        {
+            UpdateRepository = SampleRepository,
+            EncryptedGitHubToken = string.Empty
+        });
+
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal("https://github.com/octocat/CheatSheet/releases/download/v1.2.0/CheatSheet.exe", result.AssetDownloadUrl);
+        Assert.Equal("https://github.com/octocat/CheatSheet/releases/download/v1.2.0/CheatSheet.exe.sha256", result.ChecksumDownloadUrl);
+        Assert.NotNull(capturedRequest);
+        Assert.Null(capturedRequest!.Headers.Authorization);
+    }
+
+    [Fact]
     public async Task CheckForUpdatesAsync_AuthenticatedNotFound_ReturnsError()
     {
         StubHttpMessageHandler handler = new((_, _) =>
@@ -238,6 +327,26 @@ public sealed class GitHubUpdateServiceTests
         });
 
         Assert.Equal(UpdateCheckStatus.AuthenticationRequired, result.Status);
+        Assert.Contains("token has Contents: Read", result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_AnonymousForbiddenWithoutRateLimit_DoesNotBlameExistingToken()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(CreateJsonResponse(HttpStatusCode.Forbidden, """{"message":"Forbidden"}""")));
+
+        using HttpClient httpClient = new(handler);
+        using GitHubUpdateService service = new("1.0.0", new PassThroughSecretProtector(), httpClient);
+
+        UpdateCheckResult result = await service.CheckForUpdatesAsync(new AppSettings
+        {
+            UpdateRepository = SampleRepository,
+            EncryptedGitHubToken = string.Empty
+        });
+
+        Assert.Equal(UpdateCheckStatus.AuthenticationRequired, result.Status);
+        Assert.DoesNotContain("Ensure your", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -369,7 +478,7 @@ public sealed class GitHubUpdateServiceTests
         AppSettings settings = new()
         {
             UpdateRepository = SampleRepository,
-            EncryptedGitHubToken = "enc:ghp_private_token"
+            EncryptedGitHubToken = "enc:test-token-beta"
         };
 
         List<UpdateDownloadProgress> progressEvents = [];
@@ -384,7 +493,7 @@ public sealed class GitHubUpdateServiceTests
         Assert.Equal(4, requests.Count);
 
         // Initial asset request has Bearer auth + octet-stream accept
-        Assert.Equal("Bearer ghp_private_token", requests[0].Authorization);
+        Assert.Equal("Bearer test-token-beta", requests[0].Authorization);
         Assert.Contains("application/octet-stream", requests[0].Accept);
         Assert.Contains("CheatSheet/1.0.0", requests[0].UserAgent);
 
@@ -393,7 +502,7 @@ public sealed class GitHubUpdateServiceTests
         Assert.Contains("CheatSheet/1.0.0", requests[1].UserAgent);
 
         // Checksum asset request also sends auth to GitHub API and strips on cross-host redirect
-        Assert.Equal("Bearer ghp_private_token", requests[2].Authorization);
+        Assert.Equal("Bearer test-token-beta", requests[2].Authorization);
         Assert.Null(requests[3].Authorization);
 
         Assert.NotEmpty(progressEvents);
@@ -477,6 +586,63 @@ public sealed class GitHubUpdateServiceTests
             service.DownloadUpdateAsync(update, new AppSettings(), tempDir.Path));
 
         Assert.Contains("not a valid Windows executable", ex.Message);
+        Assert.Empty(Directory.GetFiles(tempDir.Path));
+    }
+
+    [Fact]
+    public async Task DownloadUpdateAsync_HttpAssetUrl_ThrowsInvalidOperationException()
+    {
+        using TempDirectoryScope tempDir = new();
+        using HttpClient httpClient = new(new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("Network call should not happen for HTTP URL.")));
+        using GitHubUpdateService service = new("1.0.0", new PassThroughSecretProtector(), httpClient);
+
+        UpdateCheckResult update = UpdateCheckResult.Available(
+            currentVersion: "1.0.0",
+            latestVersion: "1.1.0",
+            releaseTag: "v1.1.0",
+            releaseName: "v1.1.0",
+            releaseNotes: string.Empty,
+            releasePageUrl: string.Empty,
+            assetName: "CheatSheet.exe",
+            assetDownloadUrl: "http://example.com/CheatSheet.exe",
+            assetSizeBytes: 1024);
+
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DownloadUpdateAsync(update, new AppSettings(), tempDir.Path));
+
+        Assert.Contains("HTTPS", ex.Message);
+    }
+
+    [Fact]
+    public async Task DownloadUpdateAsync_RedirectToHttp_ThrowsInvalidOperationException()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+        {
+            HttpResponseMessage redirect = new(HttpStatusCode.Found);
+            redirect.Headers.Location = new Uri("http://objects.githubusercontent.com/CheatSheet.exe");
+            return Task.FromResult(redirect);
+        });
+
+        using TempDirectoryScope tempDir = new();
+        using HttpClient httpClient = new(handler);
+        using GitHubUpdateService service = new("1.0.0", new PassThroughSecretProtector(), httpClient);
+
+        UpdateCheckResult update = UpdateCheckResult.Available(
+            currentVersion: "1.0.0",
+            latestVersion: "1.1.0",
+            releaseTag: "v1.1.0",
+            releaseName: "v1.1.0",
+            releaseNotes: string.Empty,
+            releasePageUrl: string.Empty,
+            assetName: "CheatSheet.exe",
+            assetDownloadUrl: "https://github.com/octocat/CheatSheet/releases/download/v1.1.0/CheatSheet.exe",
+            assetSizeBytes: 1024);
+
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DownloadUpdateAsync(update, new AppSettings(), tempDir.Path));
+
+        Assert.Contains("HTTPS", ex.Message);
         Assert.Empty(Directory.GetFiles(tempDir.Path));
     }
 

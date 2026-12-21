@@ -1,0 +1,47 @@
+name: Restrict External Pull Requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  restrict-prs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close pull requests from external contributors
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const allowedAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+            const association = context.payload.pull_request.author_association;
+
+            if (allowedAssociations.has(association)) {
+              core.info(`Allowing PR #${context.payload.pull_request.number} from ${association}.`);
+              return;
+            }
+
+            const { owner, repo } = context.repo;
+            const issueNumber = context.payload.pull_request.number;
+
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: issueNumber,
+              body: [
+                'Thanks for taking the time to submit a pull request!',
+                '',
+                'By repository policy, external pull requests are automatically closed and only repository contributors can open PRs directly.',
+                '',
+                'Please open an **Issue** instead for bug reports, feature requests, or suggestions — feedback is always welcome!'
+              ].join('\n')
+            });
+
+            await github.rest.pulls.update({
+              owner,
+              repo,
+              pull_number: issueNumber,
+              state: 'closed'
+            });

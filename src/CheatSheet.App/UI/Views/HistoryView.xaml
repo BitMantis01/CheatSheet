@@ -271,7 +271,8 @@
 
                             <!-- Success Reading Content -->
                             <StackPanel x:Name="DetailSuccessPanel">
-                                <TextBlock Text="ANSWER"
+                                <TextBlock x:Name="DetailPrimaryHeadingText"
+                                           Text="FINAL ANSWER"
                                            Style="{StaticResource SectionEyebrowStyle}"
                                            Margin="0,0,0,8" />
 
@@ -290,7 +291,8 @@
                                              Foreground="{StaticResource TextPrimaryBrush}" />
                                 </Border>
 
-                                <TextBlock Text="EXPLANATION"
+                                <TextBlock x:Name="DetailSecondaryHeadingText"
+                                           Text="EXPLANATION / SOLUTION"
                                            Style="{StaticResource SectionEyebrowStyle}"
                                            Margin="0,0,0,10" />
                                 <TextBox x:Name="DetailExplanationBox"
@@ -327,16 +329,9 @@
                             <!-- Subtle Metadata Footer -->
                             <Border BorderBrush="{StaticResource BorderDividerBrush}"
                                     BorderThickness="0,1,0,0"
-                                    Padding="0,16,0,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" MinWidth="160" />
-                                        <ColumnDefinition Width="Auto" MinWidth="150" />
-                                        <ColumnDefinition Width="Auto" MinWidth="90" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel Grid.Column="0" Margin="0,0,20,0">
+                                    Padding="0,16,0,6">
+                                <WrapPanel Orientation="Horizontal">
+                                    <StackPanel Margin="0,0,26,10">
                                         <TextBlock Text="MODEL USED" Style="{StaticResource SectionEyebrowStyle}" Margin="0,0,0,3" />
                                         <TextBlock x:Name="DetailModelUsedText"
                                                    FontFamily="{StaticResource MonoFontFamily}"
@@ -344,7 +339,7 @@
                                                    Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="1" Margin="0,0,20,0">
+                                    <StackPanel Margin="0,0,26,10">
                                         <TextBlock Text="PRIMARY" Style="{StaticResource SectionEyebrowStyle}" Margin="0,0,0,3" />
                                         <TextBlock x:Name="DetailPrimaryModelText"
                                                    FontFamily="{StaticResource MonoFontFamily}"
@@ -352,7 +347,15 @@
                                                    Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="2" Margin="0,0,20,0">
+                                    <StackPanel Margin="0,0,26,10">
+                                        <TextBlock Text="MODE" Style="{StaticResource SectionEyebrowStyle}" Margin="0,0,0,3" />
+                                        <TextBlock x:Name="DetailModeText"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource AccentBrush}" />
+                                    </StackPanel>
+
+                                    <StackPanel Margin="0,0,26,10">
                                         <TextBlock Text="LATENCY" Style="{StaticResource SectionEyebrowStyle}" Margin="0,0,0,3" />
                                         <TextBlock x:Name="DetailDurationText"
                                                    FontFamily="{StaticResource MonoFontFamily}"
@@ -360,14 +363,14 @@
                                                    Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="3">
+                                    <StackPanel Margin="0,0,0,10">
                                         <TextBlock Text="REGION" Style="{StaticResource SectionEyebrowStyle}" Margin="0,0,0,3" />
                                         <TextBlock x:Name="DetailDimensionsText"
                                                    FontFamily="{StaticResource MonoFontFamily}"
                                                    FontSize="12"
                                                    Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
-                                </Grid>
+                                </WrapPanel>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>

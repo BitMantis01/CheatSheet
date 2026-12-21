@@ -10,6 +10,9 @@ internal static class NativeMethods
 
     internal const int WH_KEYBOARD_LL = 13;
     internal const uint VK_ESCAPE = 0x1B;
+    internal const uint VK_E = 0x45;
+    internal const uint VK_P = 0x50;
+    internal const uint VK_Y = 0x59;
 
     internal const uint MOD_ALT = 0x0001;
     internal const uint MOD_CONTROL = 0x0002;

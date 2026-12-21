@@ -47,7 +47,7 @@ public sealed class DeepSeekVisionClientTests
         SolverResult result = await client.SolveAsync(
             SamplePngBytes,
             AppSettings.DefaultDeepSeekModelName,
-            ThinkingLevel.Medium,
+            new AppSettings { ThinkingLevel = ThinkingLevel.Medium },
             "ds-secret-key");
 
         Assert.True(result.IsSuccess);
@@ -109,7 +109,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, level, "key");
+        await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = level }, "key");
 
         using JsonDocument body = JsonDocument.Parse(capturedBody!);
         Assert.Equal(expectedEffort, body.RootElement.GetProperty("reasoning_effort").GetString());
@@ -146,7 +146,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.True(result.IsSuccess);
         Assert.Equal("39", result.FinalAnswer);
@@ -207,7 +207,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.True(result.IsSuccess);
         Assert.Equal("42", result.FinalAnswer);
@@ -257,7 +257,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.True(result.IsSuccess);
         Assert.Equal("42", result.FinalAnswer);
@@ -307,7 +307,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.InvalidResponse, result.ErrorKind);
@@ -330,7 +330,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient, TimeSpan.FromMilliseconds(50));
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.Timeout, result.ErrorKind);
@@ -359,7 +359,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.True(result.IsSuccess);
         Assert.Equal("√2", result.FinalAnswer);
@@ -381,7 +381,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.InvalidResponse, result.ErrorKind);
@@ -401,7 +401,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, string.Empty, ThinkingLevel.Low, "   ");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, string.Empty, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "   ");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.MissingApiKey, result.ErrorKind);
@@ -429,7 +429,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(expectedErrorKind, result.ErrorKind);
@@ -450,7 +450,7 @@ public sealed class DeepSeekVisionClientTests
         SolverResult result = await client.SolveAsync(
             SamplePngBytes,
             AppSettings.DefaultDeepSeekModelName,
-            ThinkingLevel.Low,
+            new AppSettings { ThinkingLevel = ThinkingLevel.Low },
             "key",
             CancellationToken.None,
             progress);
@@ -473,7 +473,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.ServiceUnavailable, result.ErrorKind);
@@ -498,7 +498,7 @@ public sealed class DeepSeekVisionClientTests
         SolverResult result = await client.SolveAsync(
             SamplePngBytes,
             AppSettings.DefaultDeepSeekModelName,
-            ThinkingLevel.Low,
+            new AppSettings { ThinkingLevel = ThinkingLevel.Low },
             "key",
             cts.Token);
 
@@ -515,7 +515,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.Timeout, result.ErrorKind);
@@ -530,7 +530,7 @@ public sealed class DeepSeekVisionClientTests
         using HttpClient httpClient = new(handler);
         using DeepSeekVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultDeepSeekModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.NetworkError, result.ErrorKind);
@@ -548,6 +548,68 @@ public sealed class DeepSeekVisionClientTests
 
         using HttpResponseMessage followUpResponse = await injectedClient.GetAsync("https://example.com");
         Assert.Equal(HttpStatusCode.OK, followUpResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_ValidKey_SendsMinimalPingAndReturnsSuccess()
+    {
+        HttpRequestMessage? capturedRequest = null;
+        string? capturedBody = null;
+        StubHttpMessageHandler handler = new(async (request, _) =>
+        {
+            capturedRequest = request;
+            capturedBody = await request.Content!.ReadAsStringAsync();
+            return CreateJsonResponse(HttpStatusCode.OK, ValidChatCompletionsResponseJson);
+        });
+
+        using HttpClient httpClient = new(handler);
+        using DeepSeekVisionClient client = new(httpClient);
+
+        ConnectionTestResult result = await client.TestConnectionAsync("deepseek-flash", new AppSettings(), "ds-key");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("deepseek-flash", result.ModelName);
+        Assert.True(result.LatencyMs >= 0);
+        Assert.Equal("Bearer", capturedRequest!.Headers.Authorization!.Scheme);
+        Assert.Equal("ds-key", capturedRequest.Headers.Authorization.Parameter);
+
+        using JsonDocument body = JsonDocument.Parse(capturedBody!);
+        Assert.Equal(64, body.RootElement.GetProperty("max_tokens").GetInt32());
+        Assert.Equal("disabled", body.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_MissingKey_ReturnsFailureWithoutNetworkCall()
+    {
+        int callCount = 0;
+        StubHttpMessageHandler handler = new((_, _) =>
+        {
+            callCount++;
+            return Task.FromResult(CreateJsonResponse(HttpStatusCode.OK, ValidChatCompletionsResponseJson));
+        });
+
+        using HttpClient httpClient = new(handler);
+        using DeepSeekVisionClient client = new(httpClient);
+
+        ConnectionTestResult result = await client.TestConnectionAsync("deepseek-flash", new AppSettings(), string.Empty);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(0, callCount);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_Http404_ReturnsFailureWith404Message()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(CreateJsonResponse(HttpStatusCode.NotFound, """{"error":{"message":"model not found"}}""")));
+
+        using HttpClient httpClient = new(handler);
+        using DeepSeekVisionClient client = new(httpClient);
+
+        ConnectionTestResult result = await client.TestConnectionAsync("missing-model", new AppSettings(), "ds-key");
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("404", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, string json) =>

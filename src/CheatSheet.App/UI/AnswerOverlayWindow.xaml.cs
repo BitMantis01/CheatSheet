@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using CheatSheet.App.Platform;
 using CheatSheet.Core.Models;
 using CheatSheet.Core.Services;
@@ -24,7 +25,9 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
     private const double AnswerFontBonus = 2.0;
     private const double LineHeightMultiplier = 1.45;
     private const double MinHeaderFontSize = 9.0;
-    private const string DefaultFooterHint = "Esc to dismiss";
+    private const int CopiedFeedbackDurationMilliseconds = 1500;
+    private const string DefaultErrorFooterHint = "Esc to dismiss";
+    private const string DefaultAnswerFooterHint = "Copy (Ctrl+Alt+Y) · Pin (Ctrl+Alt+P) · Esc";
 
     private static readonly WpfCornerRadius SolidCardCornerRadius = new(10);
     private static readonly WpfCornerRadius ZeroCornerRadius = new(0);
@@ -54,6 +57,9 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         SecondaryText: CreateFrozenBrush(0xCB, 0xD5, 0xE1),
         MutedText: CreateFrozenBrush(0x64, 0x74, 0x8B),
         Accent: CreateFrozenBrush(0x38, 0xBD, 0xF8),
+        StatusAccent: CreateFrozenBrush(0x2D, 0xD4, 0xBF),
+        StatusBadgeBackground: CreateFrozenBrush(0x22, 0x2D, 0xD4, 0xBF),
+        StatusBadgeBorder: CreateFrozenBrush(0x66, 0x2D, 0xD4, 0xBF),
         SubtleHeader: CreateFrozenBrush(0x94, 0xA3, 0xB8),
         Divider: CreateFrozenBrush(0x23, 0x2C, 0x3B),
         ErrorAccent: CreateFrozenBrush(0xF8, 0x71, 0x71),
@@ -66,14 +72,21 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         SecondaryText: CreateFrozenBrush(0x33, 0x41, 0x55),
         MutedText: CreateFrozenBrush(0x64, 0x74, 0x8B),
         Accent: CreateFrozenBrush(0x02, 0x84, 0xC7),
+        StatusAccent: CreateFrozenBrush(0x0F, 0x76, 0x6E),
+        StatusBadgeBackground: CreateFrozenBrush(0x1A, 0x0F, 0x76, 0x6E),
+        StatusBadgeBorder: CreateFrozenBrush(0x55, 0x0F, 0x76, 0x6E),
         SubtleHeader: CreateFrozenBrush(0x47, 0x55, 0x69),
         Divider: CreateFrozenBrush(0xE2, 0xE8, 0xF0),
         ErrorAccent: CreateFrozenBrush(0xDC, 0x26, 0x26),
         WarningAccent: CreateFrozenBrush(0xD9, 0x77, 0x06));
 
     private readonly CursorTracker _cursorTracker;
+    private DispatcherTimer? _copiedFeedbackTimer;
     private AppSettings _currentSettings = new();
     private SolverResult? _activeResult;
+    private bool _isExplanationVisible = true;
+    private bool _isPinned;
+    private bool _isCopiedFeedbackVisible;
     private bool _isDisposed;
 
     public AnswerOverlayWindow()
@@ -92,6 +105,7 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         }
 
         _activeResult = null;
+        ResetOverlayActionState();
         ApplyVisualSettings(settings);
         ApplyThinkingModelLabel(activeModelLabel);
 
@@ -126,13 +140,15 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         }
 
         _activeResult = result;
+        ResetOverlayActionState();
+        _isExplanationVisible = settings.ShowExplanation;
         ApplyVisualSettings(settings);
 
         ThinkingPanel.Visibility = WpfVisibility.Collapsed;
 
         if (result.IsSuccess)
         {
-            PopulateSuccessContent(result, settings);
+            PopulateSuccessContent(result);
         }
         else
         {
@@ -140,6 +156,69 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         }
 
         PresentAtCursor();
+    }
+
+    public void ToggleExplanationVisibility()
+    {
+        if (_isDisposed
+            || _activeResult is not { IsSuccess: true }
+            || string.IsNullOrWhiteSpace(_activeResult.Explanation))
+        {
+            return;
+        }
+
+        _isExplanationVisible = !_isExplanationVisible;
+        UpdateExplanationVisibility(_activeResult.Explanation, _isExplanationVisible);
+
+        if (IsVisible)
+        {
+            UpdateLayout();
+            if (!_isPinned)
+            {
+                PositionAtCurrentCursor();
+            }
+        }
+    }
+
+    public void TogglePinPosition()
+    {
+        if (_isDisposed || _activeResult is null || !IsVisible)
+        {
+            return;
+        }
+
+        _isPinned = !_isPinned;
+        RefreshStatusBadges();
+
+        if (_isPinned)
+        {
+            _cursorTracker.Stop();
+        }
+        else
+        {
+            UpdateLayout();
+            PositionAtCurrentCursor();
+            _cursorTracker.Start();
+        }
+    }
+
+    public void ShowCopiedFeedback()
+    {
+        if (_isDisposed || _activeResult is not { IsSuccess: true } || !IsVisible)
+        {
+            return;
+        }
+
+        StopCopiedFeedbackTimer();
+        _isCopiedFeedbackVisible = true;
+        RefreshStatusBadges();
+
+        _copiedFeedbackTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(CopiedFeedbackDurationMilliseconds),
+            DispatcherPriority.Background,
+            OnCopiedFeedbackTimerTick,
+            Dispatcher);
+        _copiedFeedbackTimer.Start();
     }
 
     public void ApplySettings(AppSettings settings)
@@ -153,7 +232,8 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
 
         if (_activeResult is { IsSuccess: true })
         {
-            UpdateExplanationVisibility(_activeResult.Explanation, settings.ShowExplanation);
+            _isExplanationVisible = settings.ShowExplanation;
+            UpdateExplanationVisibility(_activeResult.Explanation, _isExplanationVisible);
         }
 
         if (_activeResult is { IsSuccess: false })
@@ -164,7 +244,10 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         if (IsVisible)
         {
             UpdateLayout();
-            PositionAtCurrentCursor();
+            if (!_isPinned)
+            {
+                PositionAtCurrentCursor();
+            }
         }
     }
 
@@ -176,6 +259,7 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         }
 
         _cursorTracker.Stop();
+        ResetOverlayActionState();
         _activeResult = null;
 
         if (IsVisible)
@@ -192,6 +276,7 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         }
 
         _isDisposed = true;
+        StopCopiedFeedbackTimer();
         SizeChanged -= OnOverlaySizeChanged;
         _cursorTracker.CursorMoved -= OnCursorMoved;
         _cursorTracker.Dispose();
@@ -204,7 +289,7 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         ClickThroughWindowHelper.ApplyClickThroughStyles(this);
     }
 
-    private void PopulateSuccessContent(SolverResult result, AppSettings settings)
+    private void PopulateSuccessContent(SolverResult result)
     {
         ErrorPanel.Visibility = WpfVisibility.Collapsed;
         AnswerPanel.Visibility = WpfVisibility.Visible;
@@ -214,8 +299,8 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
             : result.FinalAnswer.Trim();
 
         ExplanationText.Text = result.Explanation.Trim();
-        UpdateExplanationVisibility(result.Explanation, settings.ShowExplanation);
-        AnswerFooterHint.Text = FormatFooterHint(result.ModelUsed);
+        UpdateExplanationVisibility(result.Explanation, _isExplanationVisible);
+        AnswerFooterHint.Text = FormatAnswerFooterHint(result.ModelUsed);
     }
 
     private void PopulateErrorContent(SolverResult result)
@@ -227,7 +312,7 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         ErrorMessageText.Text = string.IsNullOrWhiteSpace(result.ErrorMessage)
             ? "An unexpected error occurred."
             : result.ErrorMessage.Trim();
-        ErrorFooterHint.Text = FormatFooterHint(result.ModelUsed);
+        ErrorFooterHint.Text = FormatErrorFooterHint(result.ModelUsed);
 
         ApplyErrorAccentColors(result.ErrorKind);
     }
@@ -256,6 +341,9 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
             ApplySolidCardStyle(settings.Theme);
         }
 
+        double badgeFontSize = Math.Max(MinHeaderFontSize, Math.Round(modelIndicatorSize - 0.5, 1));
+        PromptDisplayLabels labels = PromptInstructionBuilder.GetDisplayLabels(settings.PromptMode);
+
         ThinkingDot.Fill = palette.Accent;
         ThinkingText.Foreground = palette.PrimaryText;
         ThinkingText.FontSize = clampedFontSize;
@@ -263,12 +351,14 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         ThinkingModelText.FontSize = modelIndicatorSize;
         ThinkingModelText.Opacity = ModelIndicatorOpacity;
 
+        FinalAnswerHeader.Text = labels.PrimaryHeading;
         FinalAnswerHeader.Foreground = palette.Accent;
         FinalAnswerHeader.FontSize = headerSize;
         FinalAnswerText.Foreground = palette.PrimaryText;
         FinalAnswerText.FontSize = clampedFontSize + AnswerFontBonus;
 
         SectionDivider.Background = palette.Divider;
+        ExplanationHeader.Text = labels.SecondaryHeading;
         ExplanationHeader.Foreground = palette.SubtleHeader;
         ExplanationHeader.FontSize = headerSize;
         ExplanationText.Foreground = palette.SecondaryText;
@@ -278,6 +368,17 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         ErrorMessageText.Foreground = palette.SecondaryText;
         ErrorMessageText.FontSize = clampedFontSize;
         ErrorTitleText.FontSize = clampedFontSize;
+
+        PinnedBadge.Background = palette.StatusBadgeBackground;
+        PinnedBadge.BorderBrush = palette.StatusBadgeBorder;
+        PinnedBadgeDot.Fill = palette.StatusAccent;
+        PinnedBadgeText.Foreground = palette.StatusAccent;
+        PinnedBadgeText.FontSize = badgeFontSize;
+
+        CopiedBadge.Background = palette.StatusBadgeBackground;
+        CopiedBadge.BorderBrush = palette.StatusBadgeBorder;
+        CopiedBadgeText.Foreground = palette.StatusAccent;
+        CopiedBadgeText.FontSize = badgeFontSize;
 
         AnswerFooterHint.Foreground = subtleIndicatorBrush;
         AnswerFooterHint.FontSize = modelIndicatorSize;
@@ -345,10 +446,51 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         ThinkingModelText.Visibility = WpfVisibility.Visible;
     }
 
-    private static string FormatFooterHint(string? modelUsed) =>
+    private static string FormatAnswerFooterHint(string? modelUsed) =>
         string.IsNullOrWhiteSpace(modelUsed)
-            ? DefaultFooterHint
-            : $"{modelUsed.Trim()} · {DefaultFooterHint}";
+            ? DefaultAnswerFooterHint
+            : $"{modelUsed.Trim()} · {DefaultAnswerFooterHint}";
+
+    private static string FormatErrorFooterHint(string? modelUsed) =>
+        string.IsNullOrWhiteSpace(modelUsed)
+            ? DefaultErrorFooterHint
+            : $"{modelUsed.Trim()} · {DefaultErrorFooterHint}";
+
+    private void ResetOverlayActionState()
+    {
+        StopCopiedFeedbackTimer();
+        _isPinned = false;
+        _isCopiedFeedbackVisible = false;
+        RefreshStatusBadges();
+    }
+
+    private void RefreshStatusBadges()
+    {
+        PinnedBadge.Visibility = _isPinned ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        CopiedBadge.Visibility = _isCopiedFeedbackVisible ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        StatusBadgesPanel.Visibility = (_isPinned || _isCopiedFeedbackVisible)
+            ? WpfVisibility.Visible
+            : WpfVisibility.Collapsed;
+    }
+
+    private void StopCopiedFeedbackTimer()
+    {
+        if (_copiedFeedbackTimer is null)
+        {
+            return;
+        }
+
+        _copiedFeedbackTimer.Stop();
+        _copiedFeedbackTimer.Tick -= OnCopiedFeedbackTimerTick;
+        _copiedFeedbackTimer = null;
+    }
+
+    private void OnCopiedFeedbackTimerTick(object? sender, EventArgs e)
+    {
+        StopCopiedFeedbackTimer();
+        _isCopiedFeedbackVisible = false;
+        RefreshStatusBadges();
+    }
 
     private void UpdateExplanationVisibility(string explanation, bool showExplanation)
     {
@@ -392,7 +534,7 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
 
     private void OnCursorMoved(object? sender, CursorMovedEventArgs e)
     {
-        if (!IsVisible || _isDisposed)
+        if (_isPinned || !IsVisible || _isDisposed)
         {
             return;
         }
@@ -402,7 +544,7 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
 
     private void OnOverlaySizeChanged(object sender, WpfSizeChangedEventArgs e)
     {
-        if (!IsVisible || _isDisposed)
+        if (_isPinned || !IsVisible || _isDisposed)
         {
             return;
         }
@@ -429,9 +571,12 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         _ => "Unable to Solve"
     };
 
-    private static WpfSolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    private static WpfSolidColorBrush CreateFrozenBrush(byte r, byte g, byte b) =>
+        CreateFrozenBrush(0xFF, r, g, b);
+
+    private static WpfSolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
     {
-        var brush = new WpfSolidColorBrush(WpfColor.FromRgb(r, g, b));
+        var brush = new WpfSolidColorBrush(WpfColor.FromArgb(a, r, g, b));
         brush.Freeze();
         return brush;
     }
@@ -465,6 +610,9 @@ public partial class AnswerOverlayWindow : WpfWindow, IDisposable
         WpfBrush SecondaryText,
         WpfBrush MutedText,
         WpfBrush Accent,
+        WpfBrush StatusAccent,
+        WpfBrush StatusBadgeBackground,
+        WpfBrush StatusBadgeBorder,
         WpfBrush SubtleHeader,
         WpfBrush Divider,
         WpfBrush ErrorAccent,

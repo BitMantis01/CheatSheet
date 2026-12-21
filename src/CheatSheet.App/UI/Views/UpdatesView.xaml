@@ -31,7 +31,7 @@
                                Foreground="{StaticResource TextPrimaryBrush}"
                                VerticalAlignment="Center" />
                     <TextBlock x:Name="InstalledVersionText"
-                               Text="Installed v1.0.2"
+                               Text="Installed v1.1.0"
                                FontFamily="{StaticResource UiFontFamily}"
                                FontSize="12"
                                Foreground="{StaticResource TextMutedBrush}"
@@ -167,7 +167,7 @@
                                        Foreground="{StaticResource TextPrimaryBrush}"
                                        Margin="0,0,0,3" />
                             <TextBlock x:Name="UpToDateDetailText"
-                                       Text="CheatSheet v1.0.2 is the latest published release."
+                                       Text="CheatSheet v1.1.0 is the latest published release."
                                        FontFamily="{StaticResource UiFontFamily}"
                                        FontSize="12.5"
                                        Foreground="{StaticResource TextSecondaryBrush}"
@@ -213,7 +213,7 @@
                                                VerticalAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock x:Name="VersionTransitionText"
-                                           Text="v1.0.2 → v1.1.0"
+                                           Text="v1.1.0 → v1.2.0"
                                            FontFamily="{StaticResource UiFontFamily}"
                                            FontSize="18"
                                            FontWeight="SemiBold"
@@ -405,7 +405,7 @@
                             Padding="0,0,0,10"
                             Margin="0,0,0,16">
                         <TextBlock x:Name="ChangelogHeadingText"
-                                   Text="Release Notes — v1.0.2"
+                                   Text="Release Notes — v1.1.0"
                                    FontFamily="{StaticResource UiFontFamily}"
                                    FontSize="13.5"
                                    FontWeight="SemiBold"

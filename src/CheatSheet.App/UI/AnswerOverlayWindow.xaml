@@ -99,16 +99,56 @@
                                TextWrapping="Wrap" />
                 </StackPanel>
 
-                <TextBlock x:Name="AnswerFooterHint"
-                           Text="Esc to dismiss"
-                           FontFamily="Segoe UI"
-                           FontSize="10"
-                           Foreground="#64748B"
-                           Opacity="0.85"
-                           TextWrapping="Wrap"
-                           TextAlignment="Right"
-                           Margin="0,9,0,0"
-                           HorizontalAlignment="Right" />
+                <StackPanel Margin="0,9,0,0">
+                    <StackPanel x:Name="StatusBadgesPanel"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,0,0,4"
+                                Visibility="Collapsed">
+                        <Border x:Name="PinnedBadge"
+                                CornerRadius="4"
+                                BorderThickness="1"
+                                Padding="6,1.5"
+                                Margin="0,0,5,0"
+                                Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="PinnedBadgeDot"
+                                         Width="4.5"
+                                         Height="4.5"
+                                         VerticalAlignment="Center"
+                                         Margin="0,0,4,0" />
+                                <TextBlock x:Name="PinnedBadgeText"
+                                           Text="Pinned"
+                                           FontFamily="Segoe UI"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="CopiedBadge"
+                                CornerRadius="4"
+                                BorderThickness="1"
+                                Padding="6,1.5"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="CopiedBadgeText"
+                                       Text="Copied"
+                                       FontFamily="Segoe UI"
+                                       FontSize="9.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock x:Name="AnswerFooterHint"
+                               Text="Copy (Ctrl+Alt+Y) · Pin (Ctrl+Alt+P) · Esc"
+                               FontFamily="Segoe UI"
+                               FontSize="10"
+                               Foreground="#64748B"
+                               Opacity="0.85"
+                               TextWrapping="Wrap"
+                               TextAlignment="Right"
+                               HorizontalAlignment="Right" />
+                </StackPanel>
             </StackPanel>
 
             <!-- Error State -->

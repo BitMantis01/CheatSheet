@@ -32,8 +32,18 @@ public sealed class AppSettingsTests
 
         Assert.Equal(AppSettings.PresetModels, AppSettings.GetPresetModels(AiProvider.Gemini));
         Assert.Equal(["deepseek-flash"], AppSettings.GetPresetModels(AiProvider.DeepSeek));
+        Assert.Equal(AppSettings.PresetOpenAiCompatibleModels, AppSettings.GetPresetModels(AiProvider.OpenAiCompatible));
         Assert.Equal("gemini-4-hydrogen", AppSettings.GetDefaultModel(AiProvider.Gemini));
         Assert.Equal("deepseek-flash", AppSettings.GetDefaultModel(AiProvider.DeepSeek));
+        Assert.Equal("gpt-4.1-mini", AppSettings.GetDefaultModel(AiProvider.OpenAiCompatible));
+        Assert.Equal(PromptMode.StudySolver, settings.PromptMode);
+        Assert.Equal("English", settings.TranslateTargetLanguage);
+        Assert.Equal(string.Empty, settings.CustomPrompt);
+        Assert.Equal("https://api.openai.com/v1", settings.OpenAiCompatibleBaseUrl);
+        Assert.Equal(string.Empty, settings.EncryptedOpenAiCompatibleApiKey);
+        Assert.Equal("https://api.groq.com/openai/v1", AppSettings.PresetOpenAiCompatibleEndpoints["Groq"]);
+        Assert.Equal("https://openrouter.ai/api/v1", AppSettings.PresetOpenAiCompatibleEndpoints["OpenRouter"]);
+        Assert.Equal("http://localhost:11434/v1", AppSettings.PresetOpenAiCompatibleEndpoints["Ollama"]);
 
         Assert.False(settings.TransparentBackground);
         Assert.Equal(SelectionOutlineStyle.Dashed, settings.SelectionOutlineStyle);
@@ -57,13 +67,30 @@ public sealed class AppSettingsTests
             FallbackProvider = AiProvider.Gemini,
             FallbackModelName = "",
             EncryptedApiKey = "enc:gemini",
-            EncryptedDeepSeekApiKey = "enc:deepseek"
+            EncryptedDeepSeekApiKey = "enc:deepseek",
+            EncryptedOpenAiCompatibleApiKey = "enc:openai"
         };
 
         Assert.Equal("deepseek-flash", blankModels.ResolvePrimaryModelName());
         Assert.Equal("gemini-4-hydrogen", blankModels.ResolveFallbackModelName());
         Assert.Equal("enc:gemini", blankModels.GetEncryptedApiKey(AiProvider.Gemini));
         Assert.Equal("enc:deepseek", blankModels.GetEncryptedApiKey(AiProvider.DeepSeek));
+        Assert.Equal("enc:openai", blankModels.GetEncryptedApiKey(AiProvider.OpenAiCompatible));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:11434/v1", true)]
+    [InlineData("https://LOCALHOST/v1", true)]
+    [InlineData("http://127.0.0.1:1234/v1", true)]
+    [InlineData("http://[::1]:11434/v1", true)]
+    [InlineData("https://api.openai.com/v1", false)]
+    [InlineData("https://api.groq.com/openai/v1", false)]
+    [InlineData("not-a-url", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsLocalEndpoint_DetectsLoopbackHostsOnly(string? baseUrl, bool expected)
+    {
+        Assert.Equal(expected, AppSettings.IsLocalEndpoint(baseUrl));
     }
 
     [Fact]
@@ -101,7 +128,12 @@ public sealed class AppSettingsTests
             SelectionOutlineOpacity = 0.55,
             SelectionFillEnabled = true,
             UpdateRepository = "octocat/CheatSheet",
-            EncryptedGitHubToken = "enc:gh-token"
+            EncryptedGitHubToken = "enc:gh-token",
+            PromptMode = PromptMode.CodeExplainer,
+            TranslateTargetLanguage = "Korean",
+            CustomPrompt = "Focus on performance.",
+            OpenAiCompatibleBaseUrl = "http://localhost:11434/v1",
+            EncryptedOpenAiCompatibleApiKey = "enc:local-key"
         };
 
         string json = JsonSerializer.Serialize(original, StoreSerializerOptions);
@@ -124,6 +156,11 @@ public sealed class AppSettingsTests
         Assert.True(deserialized.SelectionFillEnabled);
         Assert.Equal("octocat/CheatSheet", deserialized.UpdateRepository);
         Assert.Equal("enc:gh-token", deserialized.EncryptedGitHubToken);
+        Assert.Equal(PromptMode.CodeExplainer, deserialized.PromptMode);
+        Assert.Equal("Korean", deserialized.TranslateTargetLanguage);
+        Assert.Equal("Focus on performance.", deserialized.CustomPrompt);
+        Assert.Equal("http://localhost:11434/v1", deserialized.OpenAiCompatibleBaseUrl);
+        Assert.Equal("enc:local-key", deserialized.EncryptedOpenAiCompatibleApiKey);
     }
 
     [Fact]
@@ -153,5 +190,37 @@ public sealed class AppSettingsTests
         Assert.False(deserialized.SelectionFillEnabled);
         Assert.Equal(AppSettings.DefaultUpdateRepository, deserialized.UpdateRepository);
         Assert.Equal(string.Empty, deserialized.EncryptedGitHubToken);
+        Assert.Equal(PromptMode.StudySolver, deserialized.PromptMode);
+        Assert.Equal("English", deserialized.TranslateTargetLanguage);
+        Assert.Equal(string.Empty, deserialized.CustomPrompt);
+        Assert.Equal(AppSettings.DefaultOpenAiCompatibleBaseUrl, deserialized.OpenAiCompatibleBaseUrl);
+        Assert.Equal(string.Empty, deserialized.EncryptedOpenAiCompatibleApiKey);
+    }
+
+    [Fact]
+    public void PromptHistoryEntry_LegacyJsonWithoutMode_DefaultsToStudySolver()
+    {
+        const string legacyJson = """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "timestamp": "2026-01-01T00:00:00+00:00",
+          "primaryModel": "gemini-4-hydrogen",
+          "modelUsed": "gemini-4-hydrogen",
+          "usedFallback": false,
+          "durationMs": 250,
+          "isSuccess": true,
+          "finalAnswer": "42",
+          "explanation": "6 × 7 = 42",
+          "errorKind": "None",
+          "errorMessage": "",
+          "regionWidth": 100,
+          "regionHeight": 80
+        }
+        """;
+
+        PromptHistoryEntry? entry = JsonSerializer.Deserialize<PromptHistoryEntry>(legacyJson, StoreSerializerOptions);
+
+        Assert.NotNull(entry);
+        Assert.Equal(PromptMode.StudySolver, entry.Mode);
     }
 }

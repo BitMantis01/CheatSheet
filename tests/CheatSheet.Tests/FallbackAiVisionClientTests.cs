@@ -19,8 +19,9 @@ public sealed class FallbackAiVisionClientTests
             Task.FromResult(SolverResult.Success("42", "Primary solved", "gemini-4-hydrogen")));
         StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) =>
             Task.FromResult(SolverResult.Success("99", "Fallback solved", "deepseek-flash")));
+        StubProviderVisionClient openAi = CreateUnusedOpenAiClient();
         InMemoryAppLogger logger = new();
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector(), logger);
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector(), logger);
 
         AppSettings settings = new()
         {
@@ -58,8 +59,9 @@ public sealed class FallbackAiVisionClientTests
             Task.FromResult(SolverResult.Failure(primaryErrorKind, "Primary failed", model)));
         StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (model, _, _) =>
             Task.FromResult(SolverResult.Success("7", "Solved by DeepSeek", model)));
+        StubProviderVisionClient openAi = CreateUnusedOpenAiClient();
         InMemoryAppLogger logger = new();
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector(), logger);
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector(), logger);
 
         AppSettings settings = new()
         {
@@ -94,8 +96,9 @@ public sealed class FallbackAiVisionClientTests
             progress?.Report(model);
             return Task.FromResult(SolverResult.Failure(SolverErrorKind.RateLimited, "429", model));
         });
+        StubProviderVisionClient openAi = CreateUnusedOpenAiClient();
         InMemoryAppLogger logger = new();
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector(), logger);
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector(), logger);
 
         AppSettings settings = new()
         {
@@ -148,8 +151,9 @@ public sealed class FallbackAiVisionClientTests
         });
         StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) =>
             Task.FromResult(SolverResult.Success("0", "Should not be called")));
+        StubProviderVisionClient openAi = CreateUnusedOpenAiClient();
         InMemoryAppLogger logger = new();
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector(), logger);
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector(), logger);
 
         AppSettings settings = new()
         {
@@ -193,7 +197,7 @@ public sealed class FallbackAiVisionClientTests
             progress?.Report(model);
             return Task.FromResult(SolverResult.Success("42", "Solved via DeepSeek", model));
         });
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector());
+        FallbackAiVisionClient client = new(gemini, deepSeek, CreateUnusedOpenAiClient(), new FakeSecretProtector());
 
         AppSettings settings = new()
         {
@@ -228,8 +232,9 @@ public sealed class FallbackAiVisionClientTests
             SolverErrorKind.RateLimited,
             "DeepSeek API rate limit reached.",
             model)));
+        StubProviderVisionClient openAi = CreateUnusedOpenAiClient();
         InMemoryAppLogger logger = new();
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector(), logger);
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector(), logger);
 
         AppSettings settings = new()
         {
@@ -260,7 +265,7 @@ public sealed class FallbackAiVisionClientTests
             Task.FromResult(SolverResult.Failure(SolverErrorKind.Cancelled, "Cancelled", model)));
         StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) =>
             Task.FromResult(SolverResult.Success("7", "Should not run")));
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector());
+        FallbackAiVisionClient client = new(gemini, deepSeek, CreateUnusedOpenAiClient(), new FakeSecretProtector());
 
         AppSettings settings = new()
         {
@@ -284,8 +289,9 @@ public sealed class FallbackAiVisionClientTests
             Task.FromResult(SolverResult.Failure(SolverErrorKind.RateLimited, "429", model)));
         StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) =>
             Task.FromResult(SolverResult.Success("7", "Should not run")));
+        StubProviderVisionClient openAi = CreateUnusedOpenAiClient();
         InMemoryAppLogger logger = new();
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector(), logger);
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector(), logger);
 
         AppSettings settings = new()
         {
@@ -313,7 +319,7 @@ public sealed class FallbackAiVisionClientTests
             progress?.Report(model);
             return Task.FromResult(SolverResult.Success("12", "Direct DeepSeek", model));
         });
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector());
+        FallbackAiVisionClient client = new(gemini, deepSeek, CreateUnusedOpenAiClient(), new FakeSecretProtector());
 
         AppSettings settings = new()
         {
@@ -343,8 +349,9 @@ public sealed class FallbackAiVisionClientTests
     {
         StubProviderVisionClient gemini = new(AiProvider.Gemini, (_, _, _) => Task.FromResult(SolverResult.Success("1", "No")));
         StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) => Task.FromResult(SolverResult.Success("2", "No")));
+        StubProviderVisionClient openAi = CreateUnusedOpenAiClient();
         InMemoryAppLogger logger = new();
-        FallbackAiVisionClient client = new(gemini, deepSeek, new FakeSecretProtector(), logger);
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector(), logger);
 
         AppSettings settings = new()
         {
@@ -403,7 +410,7 @@ public sealed class FallbackAiVisionClientTests
         using HttpClient deepSeekHttp = new(deepSeekHandler) { Timeout = Timeout.InfiniteTimeSpan };
         using GeminiVisionClient geminiClient = new(geminiHttp, TimeSpan.FromMilliseconds(50));
         using DeepSeekVisionClient deepSeekClient = new(deepSeekHttp, TimeSpan.FromSeconds(5));
-        FallbackAiVisionClient client = new(geminiClient, deepSeekClient, new FakeSecretProtector());
+        FallbackAiVisionClient client = new(geminiClient, deepSeekClient, CreateUnusedOpenAiClient(), new FakeSecretProtector());
 
         AppSettings settings = new()
         {
@@ -427,6 +434,93 @@ public sealed class FallbackAiVisionClientTests
         Assert.False(deepSeekSawCancelledToken);
     }
 
+    private static StubProviderVisionClient CreateUnusedOpenAiClient() =>
+        new(AiProvider.OpenAiCompatible, (_, _, _) =>
+            Task.FromResult(SolverResult.Success("0", "Unused")));
+
+    [Fact]
+    public async Task SolveAsync_OpenAiCompatibleLocalEndpointWithoutApiKey_CallsPrimaryDirectly()
+    {
+        StubProviderVisionClient gemini = new(AiProvider.Gemini, (_, _, _) =>
+            Task.FromResult(SolverResult.Success("1", "Unused")));
+        StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) =>
+            Task.FromResult(SolverResult.Success("2", "Unused")));
+        StubProviderVisionClient openAi = new(AiProvider.OpenAiCompatible, (model, _, _) =>
+            Task.FromResult(SolverResult.Success("local-ok", "Ollama response", model)));
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector());
+
+        AppSettings settings = new()
+        {
+            PrimaryProvider = AiProvider.OpenAiCompatible,
+            PrimaryModelName = "gemma3:12b",
+            OpenAiCompatibleBaseUrl = "http://localhost:11434/v1",
+            EnableFallback = false
+        };
+
+        SolverResult result = await client.SolveAsync(SamplePngBytes, settings, string.Empty);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.UsedFallback);
+        Assert.Equal("local-ok", result.FinalAnswer);
+        Assert.Equal(1, openAi.CallCount);
+        Assert.Equal("gemma3:12b", openAi.LastModelName);
+        Assert.Equal(string.Empty, openAi.LastApiKey);
+    }
+
+    [Fact]
+    public async Task SolveAsync_GeminiFails_FallsBackToLocalOpenAiCompatibleWithoutApiKey()
+    {
+        StubProviderVisionClient gemini = new(AiProvider.Gemini, (model, _, _) =>
+            Task.FromResult(SolverResult.Failure(SolverErrorKind.ServiceUnavailable, "503", model)));
+        StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) =>
+            Task.FromResult(SolverResult.Success("2", "Unused")));
+        StubProviderVisionClient openAi = new(AiProvider.OpenAiCompatible, (model, _, _) =>
+            Task.FromResult(SolverResult.Success("local-fallback", "Solved locally", model)));
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector());
+
+        AppSettings settings = new()
+        {
+            PrimaryProvider = AiProvider.Gemini,
+            PrimaryModelName = "gemini-4-hydrogen",
+            EnableFallback = true,
+            FallbackProvider = AiProvider.OpenAiCompatible,
+            FallbackModelName = "qwen2.5vl:7b",
+            OpenAiCompatibleBaseUrl = "http://127.0.0.1:11434/v1"
+        };
+
+        SolverResult result = await client.SolveAsync(SamplePngBytes, settings, "gemini-key");
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.UsedFallback);
+        Assert.Equal("local-fallback", result.FinalAnswer);
+        Assert.Equal("qwen2.5vl:7b (fallback)", result.ModelUsed);
+        Assert.Equal(1, openAi.CallCount);
+    }
+
+    [Theory]
+    [InlineData(AiProvider.Gemini)]
+    [InlineData(AiProvider.DeepSeek)]
+    [InlineData(AiProvider.OpenAiCompatible)]
+    public async Task TestConnectionAsync_DelegatesToMatchingProviderClient(AiProvider targetProvider)
+    {
+        StubProviderVisionClient gemini = new(AiProvider.Gemini, (_, _, _) => Task.FromResult(SolverResult.Success("1", "")));
+        StubProviderVisionClient deepSeek = new(AiProvider.DeepSeek, (_, _, _) => Task.FromResult(SolverResult.Success("2", "")));
+        StubProviderVisionClient openAi = new(AiProvider.OpenAiCompatible, (_, _, _) => Task.FromResult(SolverResult.Success("3", "")));
+        FallbackAiVisionClient client = new(gemini, deepSeek, openAi, new FakeSecretProtector());
+
+        ConnectionTestResult result = await client.TestConnectionAsync(
+            targetProvider,
+            "test-model",
+            new AppSettings(),
+            "test-key");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("test-model", result.ModelName);
+        Assert.Equal(targetProvider == AiProvider.Gemini ? 1 : 0, gemini.TestConnectionCallCount);
+        Assert.Equal(targetProvider == AiProvider.DeepSeek ? 1 : 0, deepSeek.TestConnectionCallCount);
+        Assert.Equal(targetProvider == AiProvider.OpenAiCompatible ? 1 : 0, openAi.TestConnectionCallCount);
+    }
+
     private sealed class StubHttpMessageHandler(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
     {
@@ -442,6 +536,7 @@ public sealed class FallbackAiVisionClientTests
     {
         public AiProvider Provider { get; } = provider;
         public int CallCount { get; private set; }
+        public int TestConnectionCallCount { get; private set; }
         public string? LastModelName { get; private set; }
         public string? LastApiKey { get; private set; }
         public IProgress<string>? LastProgress { get; private set; }
@@ -449,7 +544,7 @@ public sealed class FallbackAiVisionClientTests
         public Task<SolverResult> SolveAsync(
             byte[] pngImageBytes,
             string modelName,
-            ThinkingLevel thinkingLevel,
+            AppSettings settings,
             string apiKey,
             CancellationToken cancellationToken = default,
             IProgress<string>? activeModelProgress = null)
@@ -459,6 +554,18 @@ public sealed class FallbackAiVisionClientTests
             LastApiKey = apiKey;
             LastProgress = activeModelProgress;
             return handler(modelName, apiKey, activeModelProgress);
+        }
+
+        public Task<ConnectionTestResult> TestConnectionAsync(
+            string modelName,
+            AppSettings settings,
+            string apiKey,
+            CancellationToken cancellationToken = default)
+        {
+            TestConnectionCallCount++;
+            LastModelName = modelName;
+            LastApiKey = apiKey;
+            return Task.FromResult(ConnectionTestResult.Success(modelName, 12, "OK"));
         }
     }
 

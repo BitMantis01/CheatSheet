@@ -6,6 +6,9 @@ public interface IHotkeyManager : IDisposable
 {
     event EventHandler? CaptureRequested;
     event EventHandler? DismissRequested;
+    event EventHandler? CopyAnswerRequested;
+    event EventHandler? ToggleExplanationRequested;
+    event EventHandler? TogglePinRequested;
 
     bool TryRegisterCaptureHotkey(HotkeyBinding binding);
     bool TryRegisterDismissHotkey(HotkeyBinding binding);
@@ -13,4 +16,7 @@ public interface IHotkeyManager : IDisposable
 
     void EnableEscapeDismiss();
     void DisableEscapeDismiss();
+
+    void EnableOverlayActionHotkeys();
+    void DisableOverlayActionHotkeys();
 }

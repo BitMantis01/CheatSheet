@@ -48,7 +48,7 @@ public sealed class GeminiVisionClientTests
         SolverResult result = await client.SolveAsync(
             SamplePngBytes,
             "gemini-4-hydrogen",
-            ThinkingLevel.Medium,
+            new AppSettings { ThinkingLevel = ThinkingLevel.Medium },
             "test-api-key-123");
 
         Assert.True(result.IsSuccess);
@@ -110,7 +110,7 @@ public sealed class GeminiVisionClientTests
         using HttpClient httpClient = new(handler);
         using GeminiVisionClient client = new(httpClient);
 
-        await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, level, "key");
+        await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, new AppSettings { ThinkingLevel = level }, "key");
 
         using JsonDocument body = JsonDocument.Parse(capturedBody!);
         Assert.Equal(expectedValue, body.RootElement.GetProperty("generation_config").GetProperty("thinking_level").GetString());
@@ -129,7 +129,7 @@ public sealed class GeminiVisionClientTests
         using HttpClient httpClient = new(handler);
         using GeminiVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, string.Empty, ThinkingLevel.Low, "   ");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, string.Empty, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "   ");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.MissingApiKey, result.ErrorKind);
@@ -157,7 +157,7 @@ public sealed class GeminiVisionClientTests
         using HttpClient httpClient = new(handler);
         using GeminiVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(expectedErrorKind, result.ErrorKind);
@@ -178,7 +178,7 @@ public sealed class GeminiVisionClientTests
         SolverResult result = await client.SolveAsync(
             SamplePngBytes,
             "gemini-3.5-flash-lite",
-            ThinkingLevel.Low,
+            new AppSettings { ThinkingLevel = ThinkingLevel.Low },
             "key",
             CancellationToken.None,
             progress);
@@ -202,7 +202,7 @@ public sealed class GeminiVisionClientTests
         using HttpClient httpClient = new(handler);
         using GeminiVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.ServiceUnavailable, result.ErrorKind);
@@ -227,7 +227,7 @@ public sealed class GeminiVisionClientTests
         SolverResult result = await client.SolveAsync(
             SamplePngBytes,
             AppSettings.DefaultModelName,
-            ThinkingLevel.Low,
+            new AppSettings { ThinkingLevel = ThinkingLevel.Low },
             "key",
             cts.Token);
 
@@ -244,7 +244,7 @@ public sealed class GeminiVisionClientTests
         using HttpClient httpClient = new(handler);
         using GeminiVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.Timeout, result.ErrorKind);
@@ -262,7 +262,7 @@ public sealed class GeminiVisionClientTests
         using HttpClient httpClient = new(handler);
         using GeminiVisionClient client = new(httpClient, TimeSpan.FromMilliseconds(50));
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.Timeout, result.ErrorKind);
@@ -278,7 +278,7 @@ public sealed class GeminiVisionClientTests
         using HttpClient httpClient = new(handler);
         using GeminiVisionClient client = new(httpClient);
 
-        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, ThinkingLevel.Low, "key");
+        SolverResult result = await client.SolveAsync(SamplePngBytes, AppSettings.DefaultModelName, new AppSettings { ThinkingLevel = ThinkingLevel.Low }, "key");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(SolverErrorKind.NetworkError, result.ErrorKind);
@@ -296,6 +296,68 @@ public sealed class GeminiVisionClientTests
 
         using HttpResponseMessage followUpResponse = await injectedClient.GetAsync("https://example.com");
         Assert.Equal(HttpStatusCode.OK, followUpResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_ValidKey_ReturnsSuccessWithLatency()
+    {
+        HttpRequestMessage? capturedRequest = null;
+        string? capturedBody = null;
+        StubHttpMessageHandler handler = new(async (request, _) =>
+        {
+            capturedRequest = request;
+            capturedBody = await request.Content!.ReadAsStringAsync();
+            return CreateJsonResponse(HttpStatusCode.OK, ValidInteractionResponseJson);
+        });
+
+        using HttpClient httpClient = new(handler);
+        using GeminiVisionClient client = new(httpClient);
+
+        ConnectionTestResult result = await client.TestConnectionAsync("gemini-4-hydrogen", new AppSettings(), "test-key");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("gemini-4-hydrogen", result.ModelName);
+        Assert.True(result.LatencyMs >= 0);
+        Assert.True(capturedRequest!.Headers.TryGetValues("x-goog-api-key", out IEnumerable<string>? keyValues));
+        Assert.Equal("test-key", Assert.Single(keyValues!));
+
+        using JsonDocument body = JsonDocument.Parse(capturedBody!);
+        Assert.Equal("gemini-4-hydrogen", body.RootElement.GetProperty("model").GetString());
+        Assert.Equal(1, body.RootElement.GetProperty("input").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_EmptyApiKey_ReturnsFailureWithoutNetworkCall()
+    {
+        int callCount = 0;
+        StubHttpMessageHandler handler = new((_, _) =>
+        {
+            callCount++;
+            return Task.FromResult(CreateJsonResponse(HttpStatusCode.OK, ValidInteractionResponseJson));
+        });
+
+        using HttpClient httpClient = new(handler);
+        using GeminiVisionClient client = new(httpClient);
+
+        ConnectionTestResult result = await client.TestConnectionAsync("gemini-4-hydrogen", new AppSettings(), "  ");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(0, callCount);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_Unauthorized_ReturnsFailureWithAuthMessage()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(CreateJsonResponse(HttpStatusCode.Unauthorized, """{"error":{"message":"Invalid key"}}""")));
+
+        using HttpClient httpClient = new(handler);
+        using GeminiVisionClient client = new(httpClient);
+
+        ConnectionTestResult result = await client.TestConnectionAsync("gemini-4-hydrogen", new AppSettings(), "bad-key");
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("authentication failed", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, string json) =>

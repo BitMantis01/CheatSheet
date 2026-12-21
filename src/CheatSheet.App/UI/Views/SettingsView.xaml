@@ -26,6 +26,66 @@
             <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
             <Setter Property="Margin" Value="0,14,0,2" />
         </Style>
+
+        <Style x:Key="PresetChipButtonStyle" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderInputBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="{StaticResource BgSurfaceHoverBrush}" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Border" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ShortcutKeyChipStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgCodeChipBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderInputBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinWidth" Value="96" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="ShortcutKeyTextStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource FgCodeChipBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -113,7 +173,7 @@
                                  VerticalAlignment="Center"
                                  Margin="0,0,10,0" />
                         <TextBlock Grid.Column="1"
-                                   Text="Welcome to CheatSheet — add a Gemini or DeepSeek API key below and click Save Settings to start capturing."
+                                   Text="Welcome to CheatSheet — add a Gemini, DeepSeek, or OpenAI-Compatible API key (or select a local endpoint) and click Save Settings to start capturing."
                                    FontFamily="{StaticResource UiFontFamily}"
                                    FontSize="12.5"
                                    Foreground="{StaticResource TextPrimaryBrush}"
@@ -143,12 +203,14 @@
                                Style="{StaticResource SubSectionTitleStyle}"
                                Margin="0,2,0,4" />
 
-                    <Grid Style="{StaticResource FormRowStyle}">
+                    <Grid Style="{StaticResource FormRowStyle}" Margin="0,8,0,4">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210" />
-                            <ColumnDefinition Width="130" />
-                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="152" />
+                            <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="64" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Provider &amp; Model" Style="{StaticResource FieldLabelStyle}" />
@@ -166,14 +228,29 @@
                                   VerticalAlignment="Center"
                                   SelectionChanged="OnPrimaryModelChanged"
                                   TextBoxBase.TextChanged="OnPrimaryModelTextChanged" />
+                        <Button x:Name="TestMainButton"
+                                Grid.Column="5"
+                                Content="Test"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                MinHeight="32"
+                                Padding="0,5"
+                                VerticalAlignment="Center"
+                                Click="OnTestMainClicked" />
                     </Grid>
+
+                    <TextBlock x:Name="MainTestStatusText"
+                               Margin="190,0,0,8"
+                               FontFamily="{StaticResource UiFontFamily}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed" />
 
                     <Border Style="{StaticResource RowDividerStyle}" />
 
                     <Grid Style="{StaticResource FormRowStyle}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210" />
-                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="152" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -192,11 +269,84 @@
                                    Margin="14,0,0,0" />
                     </Grid>
 
+                    <TextBlock Text="PROMPT MODE" Style="{StaticResource SubSectionTitleStyle}" />
+
+                    <Grid Style="{StaticResource FormRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Active Mode" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="Instruction &amp; overlay headings" Style="{StaticResource FieldHintStyle}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <ComboBox x:Name="PromptModeComboBox"
+                                  Grid.Column="1"
+                                  Style="{StaticResource DarkComboBoxStyle}"
+                                  VerticalAlignment="Center"
+                                  SelectionChanged="OnPromptModeChanged" />
+                        <TextBlock Grid.Column="2"
+                                   Text="Also switchable anytime from the sidebar or tray menu."
+                                   Style="{StaticResource FieldHintStyle}"
+                                   VerticalAlignment="Center"
+                                   Margin="14,0,0,0" />
+                    </Grid>
+
+                    <StackPanel x:Name="TranslateTargetLanguageSection" Visibility="Collapsed">
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <Grid Style="{StaticResource FormRowStyle}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="Target Language" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock Text="Output language for Translate" Style="{StaticResource FieldHintStyle}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <TextBox x:Name="TranslateTargetLanguageTextBox"
+                                     Grid.Column="1"
+                                     Style="{StaticResource DarkTextBoxStyle}"
+                                     VerticalAlignment="Center"
+                                     TextChanged="OnInputTextChanged" />
+                            <TextBlock Grid.Column="2"
+                                       Text="For example: English, Spanish, Japanese, French."
+                                       Style="{StaticResource FieldHintStyle}"
+                                       VerticalAlignment="Center"
+                                       Margin="14,0,0,0" />
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel x:Name="CustomPromptSection" Visibility="Collapsed">
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <Grid Style="{StaticResource FormRowStyle}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Top" Margin="0,6,16,0">
+                                <TextBlock Text="Custom Prompt" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock Text="Sent with each captured image" Style="{StaticResource FieldHintStyle}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <TextBox x:Name="CustomPromptTextBox"
+                                     Grid.Column="1"
+                                     Style="{StaticResource DarkTextBoxStyle}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     MinHeight="68"
+                                     VerticalContentAlignment="Top"
+                                     Padding="10,8"
+                                     VerticalScrollBarVisibility="Auto"
+                                     TextChanged="OnInputTextChanged" />
+                        </Grid>
+                    </StackPanel>
+
                     <TextBlock Text="FALLBACK ROUTING" Style="{StaticResource SubSectionTitleStyle}" />
 
                     <Grid Style="{StaticResource FormRowStyle}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210" />
+                            <ColumnDefinition Width="190" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -214,12 +364,14 @@
 
                     <Border Style="{StaticResource RowDividerStyle}" />
 
-                    <Grid Style="{StaticResource FormRowStyle}">
+                    <Grid Style="{StaticResource FormRowStyle}" Margin="0,8,0,4">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210" />
-                            <ColumnDefinition Width="130" />
-                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="152" />
+                            <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="64" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="Fallback Model" Style="{StaticResource FieldLabelStyle}" />
@@ -237,13 +389,67 @@
                                   VerticalAlignment="Center"
                                   SelectionChanged="OnInputSelectionChanged"
                                   TextBoxBase.TextChanged="OnInputTextChanged" />
+                        <Button x:Name="TestFallbackButton"
+                                Grid.Column="5"
+                                Content="Test"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                MinHeight="32"
+                                Padding="0,5"
+                                VerticalAlignment="Center"
+                                Click="OnTestFallbackClicked" />
                     </Grid>
+
+                    <TextBlock x:Name="FallbackTestStatusText"
+                               Margin="190,0,0,8"
+                               FontFamily="{StaticResource UiFontFamily}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed" />
+
+                    <TextBlock Text="OPENAI-COMPATIBLE ENDPOINT" Style="{StaticResource SubSectionTitleStyle}" />
+
+                    <Grid Style="{StaticResource FormRowStyle}" Margin="0,8,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Base URL" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="OpenAI /v1-compatible chat endpoint" Style="{StaticResource FieldHintStyle}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <TextBox x:Name="OpenAiBaseUrlTextBox"
+                                 Grid.Column="1"
+                                 Style="{StaticResource DarkTextBoxStyle}"
+                                 FontFamily="{StaticResource MonoFontFamily}"
+                                 FontSize="12"
+                                 VerticalAlignment="Center"
+                                 TextChanged="OnInputTextChanged" />
+                    </Grid>
+
+                    <WrapPanel Margin="190,0,0,6" Orientation="Horizontal">
+                        <Button Content="OpenAI"
+                                Tag="OpenAI"
+                                Style="{StaticResource PresetChipButtonStyle}"
+                                Click="OnEndpointPresetClicked" />
+                        <Button Content="Groq"
+                                Tag="Groq"
+                                Style="{StaticResource PresetChipButtonStyle}"
+                                Click="OnEndpointPresetClicked" />
+                        <Button Content="OpenRouter"
+                                Tag="OpenRouter"
+                                Style="{StaticResource PresetChipButtonStyle}"
+                                Click="OnEndpointPresetClicked" />
+                        <Button Content="Ollama (Local)"
+                                Tag="Ollama"
+                                Style="{StaticResource PresetChipButtonStyle}"
+                                Click="OnEndpointPresetClicked" />
+                    </WrapPanel>
 
                     <TextBlock Text="API KEYS (ENCRYPTED LOCALLY WITH WINDOWS DPAPI)" Style="{StaticResource SubSectionTitleStyle}" />
 
                     <Grid Style="{StaticResource FormRowStyle}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210" />
+                            <ColumnDefinition Width="190" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -261,7 +467,7 @@
 
                     <Grid Style="{StaticResource FormRowStyle}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210" />
+                            <ColumnDefinition Width="190" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -269,6 +475,24 @@
                             <TextBlock Text="Used for DeepSeek main or fallback" Style="{StaticResource FieldHintStyle}" Margin="0,2,0,0" />
                         </StackPanel>
                         <PasswordBox x:Name="DeepSeekApiKeyPasswordBox"
+                                     Grid.Column="1"
+                                     Style="{StaticResource DarkPasswordBoxStyle}"
+                                     VerticalAlignment="Center"
+                                     PasswordChanged="OnPasswordChanged" />
+                    </Grid>
+
+                    <Border Style="{StaticResource RowDividerStyle}" />
+
+                    <Grid Style="{StaticResource FormRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="OpenAI-Compatible Key" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="Optional for local Ollama / LM Studio (localhost)." Style="{StaticResource FieldHintStyle}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <PasswordBox x:Name="OpenAiCompatibleApiKeyPasswordBox"
                                      Grid.Column="1"
                                      Style="{StaticResource DarkPasswordBoxStyle}"
                                      VerticalAlignment="Center"
@@ -601,6 +825,54 @@
                             <ComboBox x:Name="DismissKeyComboBox" Style="{StaticResource DarkComboBoxStyle}" Width="92" SelectionChanged="OnInputSelectionChanged" />
                         </StackPanel>
                     </Grid>
+
+                    <TextBlock Text="OVERLAY SHORTCUTS" Style="{StaticResource SubSectionTitleStyle}" />
+
+                    <Border Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSurfaceBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="16,12"
+                            Margin="0,6,0,2">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource ShortcutKeyChipStyle}">
+                                <TextBlock Text="Esc" Style="{StaticResource ShortcutKeyTextStyle}" />
+                            </Border>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="Dismiss active overlay" Style="{StaticResource FieldLabelStyle}" FontSize="12" />
+
+                            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource ShortcutKeyChipStyle}">
+                                <TextBlock Text="Ctrl+Alt+Y" Style="{StaticResource ShortcutKeyTextStyle}" />
+                            </Border>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Copy answer to clipboard" Style="{StaticResource FieldLabelStyle}" FontSize="12" />
+
+                            <Border Grid.Row="4" Grid.Column="0" Style="{StaticResource ShortcutKeyChipStyle}">
+                                <TextBlock Text="Ctrl+Alt+E" Style="{StaticResource ShortcutKeyTextStyle}" />
+                            </Border>
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="Toggle explanation visibility" Style="{StaticResource FieldLabelStyle}" FontSize="12" />
+
+                            <Border Grid.Row="6" Grid.Column="0" Style="{StaticResource ShortcutKeyChipStyle}">
+                                <TextBlock Text="Ctrl+Alt+P" Style="{StaticResource ShortcutKeyTextStyle}" />
+                            </Border>
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="Pin or unpin overlay position" Style="{StaticResource FieldLabelStyle}" FontSize="12" />
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="Temporary action shortcuts are active only while an answer overlay is shown."
+                               Style="{StaticResource FieldHintStyle}"
+                               Margin="2,4,0,2" />
 
                     <TextBlock Text="STARTUP" Style="{StaticResource SubSectionTitleStyle}" />
 

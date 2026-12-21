@@ -2,12 +2,14 @@ using System.Windows.Threading;
 using CheatSheet.Core.Interfaces;
 using CheatSheet.Core.Models;
 using WpfBrush = System.Windows.Media.Brush;
+using WpfButton = System.Windows.Controls.Button;
 using WpfColor = System.Windows.Media.Color;
 using WpfComboBox = System.Windows.Controls.ComboBox;
 using WpfRoutedEventArgs = System.Windows.RoutedEventArgs;
 using WpfRoutedPropertyChangedDoubleEventArgs = System.Windows.RoutedPropertyChangedEventArgs<double>;
 using WpfSelectionChangedEventArgs = System.Windows.Controls.SelectionChangedEventArgs;
 using WpfSolidColorBrush = System.Windows.Media.SolidColorBrush;
+using WpfTextBlock = System.Windows.Controls.TextBlock;
 using WpfTextChangedEventArgs = System.Windows.Controls.TextChangedEventArgs;
 using WpfUserControl = System.Windows.Controls.UserControl;
 using WpfVisibility = System.Windows.Visibility;
@@ -21,18 +23,8 @@ public partial class SettingsView : WpfUserControl
     private static readonly WpfBrush UnsavedBrush = CreateFrozenBrush(0xFB, 0xBF, 0x24);
     private static readonly WpfBrush SavedBrush = CreateFrozenBrush(0x2D, 0xD4, 0xBF);
     private static readonly WpfBrush MutedTextBrush = CreateFrozenBrush(0x94, 0xA3, 0xB8);
-
-    private static readonly IReadOnlyList<AiProvider> PrimaryProviderChoices =
-    [
-        AiProvider.Gemini,
-        AiProvider.DeepSeek
-    ];
-
-    private static readonly IReadOnlyList<AiProvider> FallbackProviderChoices =
-    [
-        AiProvider.DeepSeek,
-        AiProvider.Gemini
-    ];
+    private static readonly WpfBrush TestSuccessBrush = CreateFrozenBrush(0x34, 0xD3, 0x99);
+    private static readonly WpfBrush TestErrorBrush = CreateFrozenBrush(0xF8, 0x71, 0x71);
 
     private static readonly IReadOnlyList<SelectionColorPreset> SelectionColorPresets =
     [
@@ -48,9 +40,12 @@ public partial class SettingsView : WpfUserControl
     private ISecretProtector? _secretProtector;
     private IOverlayPresenter? _overlayPresenter;
     private IStartupRegistrationService? _startupRegistrationService;
+    private IAiVisionClient? _aiVisionClient;
     private Action<AppSettings>? _onSettingsSaved;
     private IAppLogger? _logger;
 
+    private CancellationTokenSource? _mainTestCts;
+    private CancellationTokenSource? _fallbackTestCts;
     private DispatcherTimer? _savedNoticeTimer;
     private FormSnapshot? _loadedSnapshot;
     private bool _isInitializing = true;
@@ -61,6 +56,7 @@ public partial class SettingsView : WpfUserControl
     {
         InitializeComponent();
         PopulateStaticChoices();
+        Unloaded += OnSettingsViewUnloaded;
     }
 
     public void Initialize(
@@ -69,7 +65,8 @@ public partial class SettingsView : WpfUserControl
         IOverlayPresenter overlayPresenter,
         IStartupRegistrationService startupRegistrationService,
         Action<AppSettings> onSettingsSaved,
-        IAppLogger? logger = null)
+        IAppLogger? logger = null,
+        IAiVisionClient? aiVisionClient = null)
     {
         _baselineSettings = currentSettings ?? throw new ArgumentNullException(nameof(currentSettings));
         _secretProtector = secretProtector ?? throw new ArgumentNullException(nameof(secretProtector));
@@ -78,6 +75,7 @@ public partial class SettingsView : WpfUserControl
             ?? throw new ArgumentNullException(nameof(startupRegistrationService));
         _onSettingsSaved = onSettingsSaved ?? throw new ArgumentNullException(nameof(onSettingsSaved));
         _logger = logger;
+        _aiVisionClient = aiVisionClient;
 
         LoadSettingsIntoControls(_baselineSettings);
     }
@@ -117,19 +115,74 @@ public partial class SettingsView : WpfUserControl
         }
     }
 
-    private static SolverResult CreatePreviewSampleResult(AppSettings previewSettings) =>
-        SolverResult.Success(
-            finalAnswer: "39",
-            explanation: "7 × 5 = 35, then 4 + 35 = 39.",
+    public void SyncPromptMode(PromptMode mode)
+    {
+        PromptMode previousBaselineMode = _baselineSettings.PromptMode;
+        _baselineSettings = _baselineSettings with { PromptMode = mode };
+
+        if (_loadedSnapshot is null || ReadSelectedPromptMode() != previousBaselineMode)
+        {
+            return;
+        }
+
+        _isInitializing = true;
+        try
+        {
+            PromptModeComboBox.SelectedItem = PromptModeOption.FindOrDefault(mode);
+            UpdatePromptModeConditionalSections();
+            _loadedSnapshot = _loadedSnapshot with { PromptMode = mode };
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
+
+        RefreshLivePreviewSampleIfActive();
+    }
+
+    public void CancelActiveTests()
+    {
+        CancelAndDispose(ref _mainTestCts);
+        CancelAndDispose(ref _fallbackTestCts);
+        TestMainButton.IsEnabled = true;
+        TestFallbackButton.IsEnabled = EnableFallbackCheckBox.IsChecked == true;
+    }
+
+    private static SolverResult CreatePreviewSampleResult(AppSettings previewSettings)
+    {
+        (string answer, string explanation) = previewSettings.PromptMode switch
+        {
+            PromptMode.Translate => (
+                "Where is the nearest train station?",
+                "Natural translation; 'nearest' matches the polite register of the source phrase."),
+            PromptMode.CodeExplainer => (
+                "Guard against null before dereferencing user.Profile.",
+                "NullReferenceException occurs when user.Profile is missing; use user.Profile?.Name."),
+            PromptMode.Summarize => (
+                "Cache misses doubled latency during peak traffic.",
+                "Read traffic saturated the DB after TTL expiry aligned across nodes; stagger jitter to resolve."),
+            PromptMode.Custom => (
+                "Sample custom output",
+                "Headings and formatting update dynamically based on the selected Prompt Mode."),
+            _ => (
+                "39",
+                "7 × 5 = 35, then 4 + 35 = 39.")
+        };
+
+        return SolverResult.Success(
+            finalAnswer: answer,
+            explanation: explanation,
             modelUsed: previewSettings.ResolvePrimaryModelName());
+    }
 
     private void PopulateStaticChoices()
     {
         ThemeComboBox.ItemsSource = Enum.GetValues<OverlayTheme>();
         SelectionOutlineStyleComboBox.ItemsSource = Enum.GetValues<SelectionOutlineStyle>();
         SelectionColorComboBox.ItemsSource = SelectionColorPresets;
-        PrimaryProviderComboBox.ItemsSource = PrimaryProviderChoices;
-        FallbackProviderComboBox.ItemsSource = FallbackProviderChoices;
+        PrimaryProviderComboBox.ItemsSource = ProviderOption.PrimaryChoices;
+        FallbackProviderComboBox.ItemsSource = ProviderOption.FallbackChoices;
+        PromptModeComboBox.ItemsSource = PromptModeOption.All;
         ThinkingLevelComboBox.ItemsSource = Enum.GetValues<ThinkingLevel>();
         CaptureKeyComboBox.ItemsSource = HotkeyKeyCatalog.SupportedKeys;
         DismissKeyComboBox.ItemsSource = HotkeyKeyCatalog.SupportedKeys;
@@ -170,21 +223,39 @@ public partial class SettingsView : WpfUserControl
         AiProvider primaryProvider = Enum.IsDefined(settings.PrimaryProvider)
             ? settings.PrimaryProvider
             : AiProvider.Gemini;
-        PrimaryProviderComboBox.SelectedItem = primaryProvider;
+        PrimaryProviderComboBox.SelectedItem = ProviderOption.FindOrDefault(ProviderOption.PrimaryChoices, primaryProvider);
         PopulateModelPresets(PrimaryModelComboBox, primaryProvider, settings.ResolvePrimaryModelName());
 
         ThinkingLevelComboBox.SelectedItem = settings.ThinkingLevel;
+
+        PromptMode promptMode = Enum.IsDefined(settings.PromptMode)
+            ? settings.PromptMode
+            : PromptMode.StudySolver;
+        PromptModeComboBox.SelectedItem = PromptModeOption.FindOrDefault(promptMode);
+        TranslateTargetLanguageTextBox.Text = string.IsNullOrWhiteSpace(settings.TranslateTargetLanguage)
+            ? AppSettings.DefaultTranslateTargetLanguage
+            : settings.TranslateTargetLanguage.Trim();
+        CustomPromptTextBox.Text = settings.CustomPrompt ?? string.Empty;
+        UpdatePromptModeConditionalSections();
 
         EnableFallbackCheckBox.IsChecked = settings.EnableFallback;
         AiProvider fallbackProvider = Enum.IsDefined(settings.FallbackProvider)
             ? settings.FallbackProvider
             : AiProvider.DeepSeek;
-        FallbackProviderComboBox.SelectedItem = fallbackProvider;
+        FallbackProviderComboBox.SelectedItem = ProviderOption.FindOrDefault(ProviderOption.FallbackChoices, fallbackProvider);
         PopulateModelPresets(FallbackModelComboBox, fallbackProvider, settings.ResolveFallbackModelName());
         UpdateFallbackControlsEnabledState();
 
+        OpenAiBaseUrlTextBox.Text = string.IsNullOrWhiteSpace(settings.OpenAiCompatibleBaseUrl)
+            ? AppSettings.DefaultOpenAiCompatibleBaseUrl
+            : settings.OpenAiCompatibleBaseUrl.Trim();
+
         ApiKeyPasswordBox.Password = _secretProtector?.Unprotect(settings.EncryptedApiKey) ?? string.Empty;
         DeepSeekApiKeyPasswordBox.Password = _secretProtector?.Unprotect(settings.EncryptedDeepSeekApiKey) ?? string.Empty;
+        OpenAiCompatibleApiKeyPasswordBox.Password = _secretProtector?.Unprotect(settings.EncryptedOpenAiCompatibleApiKey) ?? string.Empty;
+
+        ClearTestStatus(MainTestStatusText);
+        ClearTestStatus(FallbackTestStatusText);
 
         LoadCaptureHotkey(settings.CaptureHotkey);
         LoadDismissHotkey(settings.DismissHotkey);
@@ -223,9 +294,64 @@ public partial class SettingsView : WpfUserControl
 
         AiProvider selectedProvider = ReadSelectedPrimaryProvider();
         PopulateModelPresets(PrimaryModelComboBox, selectedProvider, AppSettings.GetDefaultModel(selectedProvider));
+        ClearTestStatus(MainTestStatusText);
         MarkUnsaved();
         RefreshLivePreviewSampleIfActive();
     }
+
+    private void OnPromptModeChanged(object sender, WpfSelectionChangedEventArgs e)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        UpdatePromptModeConditionalSections();
+        MarkUnsaved();
+        RefreshLivePreviewSampleIfActive();
+    }
+
+    private void OnEndpointPresetClicked(object sender, WpfRoutedEventArgs e)
+    {
+        if (sender is not WpfButton { Tag: string presetKey })
+        {
+            return;
+        }
+
+        if (AppSettings.PresetOpenAiCompatibleEndpoints.TryGetValue(presetKey, out string? baseUrl))
+        {
+            OpenAiBaseUrlTextBox.Text = baseUrl;
+            HideValidationError();
+            MarkUnsaved();
+        }
+    }
+
+    private void OnTestMainClicked(object sender, WpfRoutedEventArgs e)
+    {
+        AiProvider provider = ReadSelectedPrimaryProvider();
+        string modelName = (PrimaryModelComboBox.Text ?? string.Empty).Trim();
+        _ = RunConnectionTestAsync(
+            provider,
+            modelName,
+            TestMainButton,
+            MainTestStatusText,
+            isFallback: false);
+    }
+
+    private void OnTestFallbackClicked(object sender, WpfRoutedEventArgs e)
+    {
+        AiProvider provider = ReadSelectedFallbackProvider();
+        string modelName = (FallbackModelComboBox.Text ?? string.Empty).Trim();
+        _ = RunConnectionTestAsync(
+            provider,
+            modelName,
+            TestFallbackButton,
+            FallbackTestStatusText,
+            isFallback: true);
+    }
+
+    private void OnSettingsViewUnloaded(object sender, WpfRoutedEventArgs e) =>
+        CancelActiveTests();
 
     private void OnPrimaryModelChanged(object sender, WpfSelectionChangedEventArgs e)
     {
@@ -269,6 +395,7 @@ public partial class SettingsView : WpfUserControl
 
         AiProvider selectedProvider = ReadSelectedFallbackProvider();
         PopulateModelPresets(FallbackModelComboBox, selectedProvider, AppSettings.GetDefaultModel(selectedProvider));
+        ClearTestStatus(FallbackTestStatusText);
         MarkUnsaved();
     }
 
@@ -430,6 +557,16 @@ public partial class SettingsView : WpfUserControl
         string rawFallbackModelName = (FallbackModelComboBox.Text ?? string.Empty).Trim();
         string selectionOutlineColor = (SelectionColorComboBox.Text ?? string.Empty).Trim();
         string rawUpdateRepository = (UpdateRepositoryTextBox.Text ?? string.Empty).Trim();
+        string rawBaseUrl = (OpenAiBaseUrlTextBox.Text ?? string.Empty).Trim();
+        string openAiBaseUrl = string.IsNullOrWhiteSpace(rawBaseUrl)
+            ? AppSettings.DefaultOpenAiCompatibleBaseUrl
+            : rawBaseUrl;
+        PromptMode promptMode = ReadSelectedPromptMode();
+        string rawTargetLanguage = (TranslateTargetLanguageTextBox.Text ?? string.Empty).Trim();
+        string translateTargetLanguage = string.IsNullOrWhiteSpace(rawTargetLanguage)
+            ? AppSettings.DefaultTranslateTargetLanguage
+            : rawTargetLanguage;
+        string customPrompt = CustomPromptTextBox.Text ?? string.Empty;
 
         string? validationError = ValidateInputs(
             primaryProvider,
@@ -437,6 +574,7 @@ public partial class SettingsView : WpfUserControl
             enableFallback,
             fallbackProvider,
             rawFallbackModelName,
+            openAiBaseUrl,
             selectionOutlineColor,
             captureHotkey,
             dismissHotkey,
@@ -458,9 +596,13 @@ public partial class SettingsView : WpfUserControl
         AppSettings updatedSettings = BuildUpdatedSettings(
             primaryProvider,
             primaryModelName,
+            promptMode,
+            translateTargetLanguage,
+            customPrompt,
             enableFallback,
             fallbackProvider,
             fallbackModelName,
+            openAiBaseUrl,
             selectionOutlineColor,
             captureHotkey,
             dismissHotkey,
@@ -471,9 +613,9 @@ public partial class SettingsView : WpfUserControl
         _onSettingsSaved(updatedSettings);
         ApplyAutoStartSettingSafely(AutoStartCheckBox.IsChecked == true);
 
-        bool hasAnyKey = !string.IsNullOrWhiteSpace(ApiKeyPasswordBox.Password)
-            || !string.IsNullOrWhiteSpace(DeepSeekApiKeyPasswordBox.Password);
-        if (hasAnyKey)
+        bool hasUsableRoute = HasConfiguredCredentialOrLocalEndpoint(primaryProvider, openAiBaseUrl)
+            || (enableFallback && HasConfiguredCredentialOrLocalEndpoint(fallbackProvider, openAiBaseUrl));
+        if (hasUsableRoute)
         {
             HideFirstRunSetupNotice();
         }
@@ -527,11 +669,16 @@ public partial class SettingsView : WpfUserControl
             PrimaryProvider: ReadSelectedPrimaryProvider(),
             PrimaryModel: (PrimaryModelComboBox.Text ?? string.Empty).Trim(),
             ThinkingLevel: ReadSelectedThinkingLevel(),
+            PromptMode: ReadSelectedPromptMode(),
+            TranslateTargetLanguage: (TranslateTargetLanguageTextBox.Text ?? string.Empty).Trim(),
+            CustomPrompt: CustomPromptTextBox.Text ?? string.Empty,
             EnableFallback: EnableFallbackCheckBox.IsChecked == true,
             FallbackProvider: ReadSelectedFallbackProvider(),
             FallbackModel: (FallbackModelComboBox.Text ?? string.Empty).Trim(),
+            OpenAiCompatibleBaseUrl: (OpenAiBaseUrlTextBox.Text ?? string.Empty).Trim(),
             GeminiApiKey: ApiKeyPasswordBox.Password ?? string.Empty,
             DeepSeekApiKey: DeepSeekApiKeyPasswordBox.Password ?? string.Empty,
+            OpenAiCompatibleApiKey: OpenAiCompatibleApiKeyPasswordBox.Password ?? string.Empty,
             Opacity: Math.Round(OpacitySlider.Value, 2),
             MaxWidth: (int)Math.Round(MaxWidthSlider.Value),
             FontSize: Math.Round(FontSizeSlider.Value, 1),
@@ -604,6 +751,170 @@ public partial class SettingsView : WpfUserControl
         bool enabled = EnableFallbackCheckBox.IsChecked == true;
         FallbackProviderComboBox.IsEnabled = enabled;
         FallbackModelComboBox.IsEnabled = enabled;
+        TestFallbackButton.IsEnabled = enabled && _fallbackTestCts is null;
+    }
+
+    private void UpdatePromptModeConditionalSections()
+    {
+        PromptMode mode = ReadSelectedPromptMode();
+        TranslateTargetLanguageSection.Visibility = mode == PromptMode.Translate
+            ? WpfVisibility.Visible
+            : WpfVisibility.Collapsed;
+        CustomPromptSection.Visibility = mode == PromptMode.Custom
+            ? WpfVisibility.Visible
+            : WpfVisibility.Collapsed;
+    }
+
+    private async Task RunConnectionTestAsync(
+        AiProvider provider,
+        string rawModelName,
+        WpfButton testButton,
+        WpfTextBlock statusText,
+        bool isFallback)
+    {
+        if (_aiVisionClient is null)
+        {
+            ShowTestStatus(statusText, "Connection testing is unavailable.", TestErrorBrush);
+            return;
+        }
+
+        string resolvedModel = string.IsNullOrWhiteSpace(rawModelName)
+            ? AppSettings.GetDefaultModel(provider)
+            : rawModelName.Trim();
+        string baseUrl = (OpenAiBaseUrlTextBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            baseUrl = AppSettings.DefaultOpenAiCompatibleBaseUrl;
+        }
+
+        string apiKey = ReadPlaintextApiKey(provider);
+        AppSettings transientSettings = _baselineSettings with
+        {
+            OpenAiCompatibleBaseUrl = baseUrl,
+            ThinkingLevel = ReadSelectedThinkingLevel()
+        };
+
+        var cts = new CancellationTokenSource();
+        if (isFallback)
+        {
+            CancelAndDispose(ref _fallbackTestCts);
+            _fallbackTestCts = cts;
+        }
+        else
+        {
+            CancelAndDispose(ref _mainTestCts);
+            _mainTestCts = cts;
+        }
+
+        testButton.IsEnabled = false;
+        ShowTestStatus(statusText, "Testing…", MutedTextBrush);
+
+        try
+        {
+            ConnectionTestResult result = await _aiVisionClient.TestConnectionAsync(
+                provider,
+                resolvedModel,
+                transientSettings,
+                apiKey,
+                cts.Token);
+
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (result.IsSuccess)
+            {
+                ShowTestStatus(statusText, $"Connected ({result.LatencyMs} ms)", TestSuccessBrush);
+            }
+            else
+            {
+                string detail = string.IsNullOrWhiteSpace(result.Message)
+                    ? "Connection failed."
+                    : result.Message.Trim();
+                ShowTestStatus(statusText, detail, TestErrorBrush);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by another test or view unload.
+        }
+        catch (Exception ex)
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                ShowTestStatus(statusText, ex.Message, TestErrorBrush);
+            }
+        }
+        finally
+        {
+            bool isCurrent = isFallback
+                ? ReferenceEquals(_fallbackTestCts, cts)
+                : ReferenceEquals(_mainTestCts, cts);
+            if (isCurrent)
+            {
+                if (isFallback)
+                {
+                    _fallbackTestCts = null;
+                    testButton.IsEnabled = EnableFallbackCheckBox.IsChecked == true;
+                }
+                else
+                {
+                    _mainTestCts = null;
+                    testButton.IsEnabled = true;
+                }
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private string ReadPlaintextApiKey(AiProvider provider) =>
+        provider switch
+        {
+            AiProvider.Gemini => (ApiKeyPasswordBox.Password ?? string.Empty).Trim(),
+            AiProvider.DeepSeek => (DeepSeekApiKeyPasswordBox.Password ?? string.Empty).Trim(),
+            AiProvider.OpenAiCompatible => (OpenAiCompatibleApiKeyPasswordBox.Password ?? string.Empty).Trim(),
+            _ => string.Empty
+        };
+
+    private bool HasConfiguredCredentialOrLocalEndpoint(AiProvider provider, string openAiBaseUrl) =>
+        (provider == AiProvider.OpenAiCompatible && AppSettings.IsLocalEndpoint(openAiBaseUrl))
+        || !string.IsNullOrWhiteSpace(ReadPlaintextApiKey(provider));
+
+    private static void ShowTestStatus(WpfTextBlock statusText, string message, WpfBrush brush)
+    {
+        statusText.Text = message;
+        statusText.Foreground = brush;
+        statusText.Visibility = WpfVisibility.Visible;
+    }
+
+    private static void ClearTestStatus(WpfTextBlock statusText)
+    {
+        statusText.Text = string.Empty;
+        statusText.Visibility = WpfVisibility.Collapsed;
+    }
+
+    private static void CancelAndDispose(ref CancellationTokenSource? cts)
+    {
+        CancellationTokenSource? current = cts;
+        cts = null;
+        if (current is null)
+        {
+            return;
+        }
+
+        try
+        {
+            current.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            current.Dispose();
+        }
     }
 
     private bool ReadAutoStartStateSafely()
@@ -712,6 +1023,7 @@ public partial class SettingsView : WpfUserControl
         {
             PrimaryProvider = primaryProvider,
             PrimaryModelName = resolvedPrimaryModelName,
+            PromptMode = ReadSelectedPromptMode(),
             Opacity = Math.Round(OpacitySlider.Value, 2),
             MaxWidth = (int)Math.Round(MaxWidthSlider.Value),
             FontSize = Math.Round(FontSizeSlider.Value, 1),
@@ -731,9 +1043,13 @@ public partial class SettingsView : WpfUserControl
     private AppSettings BuildUpdatedSettings(
         AiProvider primaryProvider,
         string primaryModelName,
+        PromptMode promptMode,
+        string translateTargetLanguage,
+        string customPrompt,
         bool enableFallback,
         AiProvider fallbackProvider,
         string fallbackModelName,
+        string openAiCompatibleBaseUrl,
         string selectionOutlineColor,
         HotkeyBinding captureHotkey,
         HotkeyBinding dismissHotkey,
@@ -741,20 +1057,26 @@ public partial class SettingsView : WpfUserControl
     {
         string encryptedApiKey = ProtectApiKey(ApiKeyPasswordBox.Password);
         string encryptedDeepSeekApiKey = ProtectApiKey(DeepSeekApiKeyPasswordBox.Password);
+        string encryptedOpenAiCompatibleApiKey = ProtectApiKey(OpenAiCompatibleApiKeyPasswordBox.Password);
         string encryptedGitHubToken = ProtectApiKey(GitHubTokenPasswordBox.Password);
 
         return BuildAppearancePreviewSettings(selectionOutlineColor) with
         {
             PrimaryProvider = primaryProvider,
             PrimaryModelName = primaryModelName,
+            PromptMode = promptMode,
+            TranslateTargetLanguage = translateTargetLanguage,
+            CustomPrompt = customPrompt,
             EnableFallback = enableFallback,
             FallbackProvider = fallbackProvider,
             FallbackModelName = fallbackModelName,
+            OpenAiCompatibleBaseUrl = openAiCompatibleBaseUrl,
             ThinkingLevel = ReadSelectedThinkingLevel(),
             CaptureHotkey = captureHotkey,
             DismissHotkey = dismissHotkey,
             EncryptedApiKey = encryptedApiKey,
             EncryptedDeepSeekApiKey = encryptedDeepSeekApiKey,
+            EncryptedOpenAiCompatibleApiKey = encryptedOpenAiCompatibleApiKey,
             UpdateRepository = updateRepository,
             EncryptedGitHubToken = encryptedGitHubToken
         };
@@ -769,10 +1091,13 @@ public partial class SettingsView : WpfUserControl
     }
 
     private AiProvider ReadSelectedPrimaryProvider() =>
-        PrimaryProviderComboBox.SelectedItem is AiProvider provider ? provider : AiProvider.Gemini;
+        PrimaryProviderComboBox.SelectedItem is ProviderOption option ? option.Provider : AiProvider.Gemini;
 
     private AiProvider ReadSelectedFallbackProvider() =>
-        FallbackProviderComboBox.SelectedItem is AiProvider provider ? provider : AiProvider.DeepSeek;
+        FallbackProviderComboBox.SelectedItem is ProviderOption option ? option.Provider : AiProvider.DeepSeek;
+
+    private PromptMode ReadSelectedPromptMode() =>
+        PromptModeComboBox.SelectedItem is PromptModeOption option ? option.Mode : PromptMode.StudySolver;
 
     private OverlayTheme ReadSelectedTheme() =>
         ThemeComboBox.SelectedItem is OverlayTheme theme ? theme : OverlayTheme.Dark;
@@ -819,6 +1144,7 @@ public partial class SettingsView : WpfUserControl
         bool enableFallback,
         AiProvider fallbackProvider,
         string fallbackModelName,
+        string openAiBaseUrl,
         string selectionOutlineColor,
         HotkeyBinding captureHotkey,
         HotkeyBinding dismissHotkey,
@@ -832,6 +1158,13 @@ public partial class SettingsView : WpfUserControl
         if (enableFallback && string.IsNullOrWhiteSpace(fallbackModelName))
         {
             return $"Please enter or select a {fallbackProvider} fallback model name.";
+        }
+
+        bool usesOpenAiCompatible = primaryProvider == AiProvider.OpenAiCompatible
+            || (enableFallback && fallbackProvider == AiProvider.OpenAiCompatible);
+        if (usesOpenAiCompatible && !IsValidHttpUrl(openAiBaseUrl))
+        {
+            return "OpenAI-Compatible Base URL must be a valid http:// or https:// URL (for example, http://localhost:11434/v1).";
         }
 
         if (!SelectionBoxStyler.TryParseHexColor(selectionOutlineColor, out _))
@@ -861,6 +1194,10 @@ public partial class SettingsView : WpfUserControl
 
         return null;
     }
+
+    private static bool IsValidHttpUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     private static bool IsValidRepositorySlug(string repository)
     {
@@ -900,11 +1237,16 @@ public partial class SettingsView : WpfUserControl
         AiProvider PrimaryProvider,
         string PrimaryModel,
         ThinkingLevel ThinkingLevel,
+        PromptMode PromptMode,
+        string TranslateTargetLanguage,
+        string CustomPrompt,
         bool EnableFallback,
         AiProvider FallbackProvider,
         string FallbackModel,
+        string OpenAiCompatibleBaseUrl,
         string GeminiApiKey,
         string DeepSeekApiKey,
+        string OpenAiCompatibleApiKey,
         double Opacity,
         int MaxWidth,
         double FontSize,

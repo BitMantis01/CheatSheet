@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Resources;
 using CheatSheet.Core.Models;
+using CheatSheet.Core.Services;
 
 namespace CheatSheet.App.UI;
 
@@ -18,13 +19,15 @@ public sealed class TrayIconHost : IDisposable
     private readonly ContextMenuStrip _contextMenu;
     private readonly ToolStripMenuItem _dashboardMenuItem;
     private readonly ToolStripMenuItem _captureMenuItem;
+    private readonly ToolStripMenuItem _modeMenuItem;
+    private readonly Dictionary<PromptMode, ToolStripMenuItem> _modeChoiceItems = [];
     private readonly ToolStripMenuItem _settingsMenuItem;
     private readonly ToolStripMenuItem _checkForUpdatesMenuItem;
     private readonly ToolStripMenuItem _exitMenuItem;
     private readonly NotifyIcon _notifyIcon;
     private bool _isDisposed;
 
-    public TrayIconHost(HotkeyBinding captureHotkey)
+    public TrayIconHost(HotkeyBinding captureHotkey, PromptMode initialPromptMode = PromptMode.StudySolver)
     {
         _trayIcon = CreateTrayIcon();
         _boldMenuFont = new Font(SystemFonts.MenuFont ?? SystemFonts.DefaultFont, FontStyle.Bold);
@@ -33,6 +36,20 @@ public sealed class TrayIconHost : IDisposable
             Font = _boldMenuFont
         };
         _captureMenuItem = new ToolStripMenuItem();
+        _modeMenuItem = new ToolStripMenuItem("Mode");
+        foreach (PromptMode mode in Enum.GetValues<PromptMode>())
+        {
+            string modeLabel = PromptInstructionBuilder.GetDisplayLabels(mode).ModeName;
+            var item = new ToolStripMenuItem(modeLabel)
+            {
+                Tag = mode,
+                Checked = mode == initialPromptMode
+            };
+            item.Click += OnModeChoiceClicked;
+            _modeChoiceItems[mode] = item;
+            _modeMenuItem.DropDownItems.Add(item);
+        }
+
         _settingsMenuItem = new ToolStripMenuItem("Settings…");
         _checkForUpdatesMenuItem = new ToolStripMenuItem("Check for Updates…");
         _exitMenuItem = new ToolStripMenuItem("Exit");
@@ -46,6 +63,7 @@ public sealed class TrayIconHost : IDisposable
         _contextMenu = new ContextMenuStrip();
         _contextMenu.Items.Add(_dashboardMenuItem);
         _contextMenu.Items.Add(_captureMenuItem);
+        _contextMenu.Items.Add(_modeMenuItem);
         _contextMenu.Items.Add(_settingsMenuItem);
         _contextMenu.Items.Add(_checkForUpdatesMenuItem);
         _contextMenu.Items.Add(new ToolStripSeparator());
@@ -60,13 +78,28 @@ public sealed class TrayIconHost : IDisposable
         _notifyIcon.DoubleClick += OnNotifyIconDoubleClicked;
 
         UpdateCaptureHotkeyLabel(captureHotkey);
+        UpdatePromptMode(initialPromptMode);
     }
 
     public event EventHandler? DashboardRequested;
     public event EventHandler? CaptureClicked;
+    public event EventHandler<PromptMode>? PromptModeRequested;
     public event EventHandler? SettingsClicked;
     public event EventHandler? CheckForUpdatesRequested;
     public event EventHandler? ExitClicked;
+
+    public void UpdatePromptMode(PromptMode mode)
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        foreach ((PromptMode itemMode, ToolStripMenuItem item) in _modeChoiceItems)
+        {
+            item.Checked = itemMode == mode;
+        }
+    }
 
     public void UpdateCaptureHotkeyLabel(HotkeyBinding captureHotkey)
     {
@@ -96,6 +129,11 @@ public sealed class TrayIconHost : IDisposable
         _notifyIcon.DoubleClick -= OnNotifyIconDoubleClicked;
         _dashboardMenuItem.Click -= OnDashboardMenuItemClicked;
         _captureMenuItem.Click -= OnCaptureMenuItemClicked;
+        foreach (ToolStripMenuItem item in _modeChoiceItems.Values)
+        {
+            item.Click -= OnModeChoiceClicked;
+        }
+        _modeChoiceItems.Clear();
         _settingsMenuItem.Click -= OnSettingsMenuItemClicked;
         _checkForUpdatesMenuItem.Click -= OnCheckForUpdatesMenuItemClicked;
         _exitMenuItem.Click -= OnExitMenuItemClicked;
@@ -111,6 +149,14 @@ public sealed class TrayIconHost : IDisposable
 
     private void OnCaptureMenuItemClicked(object? sender, EventArgs e) =>
         CaptureClicked?.Invoke(this, EventArgs.Empty);
+
+    private void OnModeChoiceClicked(object? sender, EventArgs e)
+    {
+        if (sender is ToolStripMenuItem { Tag: PromptMode mode })
+        {
+            PromptModeRequested?.Invoke(this, mode);
+        }
+    }
 
     private void OnSettingsMenuItemClicked(object? sender, EventArgs e) =>
         SettingsClicked?.Invoke(this, EventArgs.Empty);

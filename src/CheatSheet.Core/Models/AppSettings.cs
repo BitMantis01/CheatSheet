@@ -4,6 +4,9 @@ public sealed record AppSettings
 {
     public const string DefaultModelName = "gemini-4-hydrogen";
     public const string DefaultDeepSeekModelName = "deepseek-flash";
+    public const string DefaultOpenAiCompatibleBaseUrl = "https://api.openai.com/v1";
+    public const string DefaultOpenAiCompatibleModelName = "gpt-4.1-mini";
+    public const string DefaultTranslateTargetLanguage = "English";
     public const double MinOpacity = 0.15;
     public const double MaxOpacity = 1.00;
     public const int MinOverlayWidth = 220;
@@ -29,11 +32,31 @@ public sealed record AppSettings
         DefaultDeepSeekModelName
     ];
 
+    public static IReadOnlyList<string> PresetOpenAiCompatibleModels { get; } =
+    [
+        DefaultOpenAiCompatibleModelName,
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "gemma3:12b",
+        "qwen2.5vl:7b"
+    ];
+
+    public static IReadOnlyDictionary<string, string> PresetOpenAiCompatibleEndpoints { get; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["OpenAI"] = DefaultOpenAiCompatibleBaseUrl,
+            ["Groq"] = "https://api.groq.com/openai/v1",
+            ["OpenRouter"] = "https://openrouter.ai/api/v1",
+            ["Ollama"] = "http://localhost:11434/v1"
+        };
+
     public AiProvider PrimaryProvider { get; init; } = AiProvider.Gemini;
     public string PrimaryModelName { get; init; } = DefaultModelName;
     public bool EnableFallback { get; init; }
     public AiProvider FallbackProvider { get; init; } = AiProvider.DeepSeek;
     public string FallbackModelName { get; init; } = DefaultDeepSeekModelName;
+    public PromptMode PromptMode { get; init; } = PromptMode.StudySolver;
+    public string TranslateTargetLanguage { get; init; } = DefaultTranslateTargetLanguage;
+    public string CustomPrompt { get; init; } = string.Empty;
     public ThinkingLevel ThinkingLevel { get; init; } = ThinkingLevel.Low;
     public double Opacity { get; init; } = 0.88;
     public int MaxWidth { get; init; } = 360;
@@ -47,6 +70,8 @@ public sealed record AppSettings
     public HotkeyBinding DismissHotkey { get; init; } = HotkeyBinding.DefaultDismiss;
     public string EncryptedApiKey { get; init; } = string.Empty;
     public string EncryptedDeepSeekApiKey { get; init; } = string.Empty;
+    public string OpenAiCompatibleBaseUrl { get; init; } = DefaultOpenAiCompatibleBaseUrl;
+    public string EncryptedOpenAiCompatibleApiKey { get; init; } = string.Empty;
     public SelectionOutlineStyle SelectionOutlineStyle { get; init; } = SelectionOutlineStyle.Dashed;
     public string SelectionOutlineColor { get; init; } = DefaultSelectionOutlineColor;
     public double SelectionOutlineThickness { get; init; } = 1.0;
@@ -60,6 +85,7 @@ public sealed record AppSettings
         {
             AiProvider.Gemini => PresetModels,
             AiProvider.DeepSeek => PresetDeepSeekModels,
+            AiProvider.OpenAiCompatible => PresetOpenAiCompatibleModels,
             _ => PresetModels
         };
 
@@ -68,8 +94,28 @@ public sealed record AppSettings
         {
             AiProvider.Gemini => DefaultModelName,
             AiProvider.DeepSeek => DefaultDeepSeekModelName,
+            AiProvider.OpenAiCompatible => DefaultOpenAiCompatibleModelName,
             _ => DefaultModelName
         };
+
+    public static bool IsLocalEndpoint(string? baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out Uri? uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        string host = uri.Host.Trim('[', ']');
+        return string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(host, "127.0.0.1", StringComparison.Ordinal) ||
+               string.Equals(host, "::1", StringComparison.Ordinal);
+    }
 
     public string ResolvePrimaryModelName() =>
         string.IsNullOrWhiteSpace(PrimaryModelName)
@@ -86,6 +132,7 @@ public sealed record AppSettings
         {
             AiProvider.Gemini => EncryptedApiKey,
             AiProvider.DeepSeek => EncryptedDeepSeekApiKey,
+            AiProvider.OpenAiCompatible => EncryptedOpenAiCompatibleApiKey,
             _ => string.Empty
         };
 }

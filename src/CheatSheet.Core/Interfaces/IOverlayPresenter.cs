@@ -15,5 +15,9 @@ public interface IOverlayPresenter
     void ShowResult(SolverResult result, AppSettings settings);
     void HideAnswerOverlay();
 
+    void ToggleExplanationVisibility();
+    void TogglePinPosition();
+    void ShowCopiedFeedback();
+
     void ApplySettings(AppSettings settings);
 }

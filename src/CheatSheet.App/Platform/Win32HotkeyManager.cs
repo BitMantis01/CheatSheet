@@ -10,6 +10,9 @@ public sealed class Win32HotkeyManager : IHotkeyManager
 {
     private const int CaptureHotkeyId = 1;
     private const int DismissHotkeyId = 2;
+    private const int CopyAnswerHotkeyId = 3;
+    private const int ToggleExplanationHotkeyId = 4;
+    private const int TogglePinHotkeyId = 5;
 
     private readonly Dispatcher _dispatcher;
     private readonly HwndSource _messageWindow;
@@ -17,6 +20,9 @@ public sealed class Win32HotkeyManager : IHotkeyManager
 
     private bool _isCaptureRegistered;
     private bool _isDismissRegistered;
+    private bool _isCopyAnswerRegistered;
+    private bool _isToggleExplanationRegistered;
+    private bool _isTogglePinRegistered;
     private IntPtr _escapeHookHandle;
     private bool _disposed;
 
@@ -31,6 +37,9 @@ public sealed class Win32HotkeyManager : IHotkeyManager
 
     public event EventHandler? CaptureRequested;
     public event EventHandler? DismissRequested;
+    public event EventHandler? CopyAnswerRequested;
+    public event EventHandler? ToggleExplanationRequested;
+    public event EventHandler? TogglePinRequested;
 
     public bool TryRegisterCaptureHotkey(HotkeyBinding binding)
     {
@@ -85,6 +94,21 @@ public sealed class Win32HotkeyManager : IHotkeyManager
         }
 
         _dispatcher.Invoke(UninstallEscapeHook);
+    }
+
+    public void EnableOverlayActionHotkeys()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        RunOnDispatcherIfAvailable(RegisterOverlayActionHotkeysOnUiThread);
+    }
+
+    public void DisableOverlayActionHotkeys()
+    {
+        RunOnDispatcherIfAvailable(UnregisterOverlayActionHotkeysOnUiThread);
     }
 
     public void Dispose()
@@ -155,6 +179,66 @@ public sealed class Win32HotkeyManager : IHotkeyManager
             NativeMethods.UnregisterHotKey(hwnd, DismissHotkeyId);
             _isDismissRegistered = false;
         }
+
+        UnregisterOverlayActionHotkeysOnUiThread();
+    }
+
+    private void RegisterOverlayActionHotkeysOnUiThread()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        IntPtr hwnd = _messageWindow.Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        const uint actionModifiers = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT;
+        RegisterRawHotkey(hwnd, CopyAnswerHotkeyId, actionModifiers, NativeMethods.VK_Y, ref _isCopyAnswerRegistered);
+        RegisterRawHotkey(hwnd, ToggleExplanationHotkeyId, actionModifiers, NativeMethods.VK_E, ref _isToggleExplanationRegistered);
+        RegisterRawHotkey(hwnd, TogglePinHotkeyId, actionModifiers, NativeMethods.VK_P, ref _isTogglePinRegistered);
+    }
+
+    private void UnregisterOverlayActionHotkeysOnUiThread()
+    {
+        IntPtr hwnd = _messageWindow.Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        UnregisterRawHotkey(hwnd, CopyAnswerHotkeyId, ref _isCopyAnswerRegistered);
+        UnregisterRawHotkey(hwnd, ToggleExplanationHotkeyId, ref _isToggleExplanationRegistered);
+        UnregisterRawHotkey(hwnd, TogglePinHotkeyId, ref _isTogglePinRegistered);
+    }
+
+    private static void RegisterRawHotkey(
+        IntPtr hwnd,
+        int hotkeyId,
+        uint modifiers,
+        uint virtualKey,
+        ref bool isRegistered)
+    {
+        if (isRegistered)
+        {
+            return;
+        }
+
+        isRegistered = NativeMethods.RegisterHotKey(hwnd, hotkeyId, modifiers, virtualKey);
+    }
+
+    private static void UnregisterRawHotkey(IntPtr hwnd, int hotkeyId, ref bool isRegistered)
+    {
+        if (!isRegistered)
+        {
+            return;
+        }
+
+        NativeMethods.UnregisterHotKey(hwnd, hotkeyId);
+        isRegistered = false;
     }
 
     private void InstallEscapeHookOnUiThread()
@@ -201,15 +285,28 @@ public sealed class Win32HotkeyManager : IHotkeyManager
         }
 
         int hotkeyId = wParam.ToInt32();
-        if (hotkeyId == CaptureHotkeyId)
+        switch (hotkeyId)
         {
-            handled = true;
-            _dispatcher.BeginInvoke(() => CaptureRequested?.Invoke(this, EventArgs.Empty));
-        }
-        else if (hotkeyId == DismissHotkeyId)
-        {
-            handled = true;
-            _dispatcher.BeginInvoke(() => DismissRequested?.Invoke(this, EventArgs.Empty));
+            case CaptureHotkeyId:
+                handled = true;
+                _dispatcher.BeginInvoke(() => CaptureRequested?.Invoke(this, EventArgs.Empty));
+                break;
+            case DismissHotkeyId:
+                handled = true;
+                _dispatcher.BeginInvoke(() => DismissRequested?.Invoke(this, EventArgs.Empty));
+                break;
+            case CopyAnswerHotkeyId:
+                handled = true;
+                _dispatcher.BeginInvoke(() => CopyAnswerRequested?.Invoke(this, EventArgs.Empty));
+                break;
+            case ToggleExplanationHotkeyId:
+                handled = true;
+                _dispatcher.BeginInvoke(() => ToggleExplanationRequested?.Invoke(this, EventArgs.Empty));
+                break;
+            case TogglePinHotkeyId:
+                handled = true;
+                _dispatcher.BeginInvoke(() => TogglePinRequested?.Invoke(this, EventArgs.Empty));
+                break;
         }
 
         return IntPtr.Zero;

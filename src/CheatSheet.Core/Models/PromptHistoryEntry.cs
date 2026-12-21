@@ -13,4 +13,5 @@ public sealed record PromptHistoryEntry(
     SolverErrorKind ErrorKind,
     string ErrorMessage,
     int RegionWidth,
-    int RegionHeight);
+    int RegionHeight,
+    PromptMode Mode = PromptMode.StudySolver);

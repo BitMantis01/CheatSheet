@@ -9,8 +9,14 @@ public interface IProviderVisionClient
     Task<SolverResult> SolveAsync(
         byte[] pngImageBytes,
         string modelName,
-        ThinkingLevel thinkingLevel,
+        AppSettings settings,
         string apiKey,
         CancellationToken cancellationToken = default,
         IProgress<string>? activeModelProgress = null);
+
+    Task<ConnectionTestResult> TestConnectionAsync(
+        string modelName,
+        AppSettings settings,
+        string apiKey,
+        CancellationToken cancellationToken = default);
 }

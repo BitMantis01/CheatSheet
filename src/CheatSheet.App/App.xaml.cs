@@ -22,7 +22,7 @@ namespace CheatSheet.App;
 public partial class App : WpfApplication
 {
     private const string SingleInstanceMutexName = "CheatSheet_SingleInstance_Mutex";
-    private const string DefaultAppVersion = "1.0.2";
+    private const string DefaultAppVersion = "1.1.0";
     private static readonly TimeSpan BackgroundUpdateCheckDelay = TimeSpan.FromSeconds(5);
 
     private Mutex? _singleInstanceMutex;
@@ -33,6 +33,8 @@ public partial class App : WpfApplication
     private Win32HotkeyManager? _hotkeyManager;
     private GeminiVisionClient? _geminiVisionClient;
     private DeepSeekVisionClient? _deepSeekVisionClient;
+    private OpenAiCompatibleVisionClient? _openAiCompatibleVisionClient;
+    private IClipboardService? _clipboardService;
     private OverlayPresenter? _overlayPresenter;
     private ISecretProtector? _secretProtector;
     private IStartupRegistrationService? _startupRegistrationService;
@@ -123,9 +125,12 @@ public partial class App : WpfApplication
         IScreenCapturer screenCapturer = new DpiScreenCapturer();
         _geminiVisionClient = new GeminiVisionClient();
         _deepSeekVisionClient = new DeepSeekVisionClient();
+        _openAiCompatibleVisionClient = new OpenAiCompatibleVisionClient();
+        _clipboardService = new WpfClipboardService(Dispatcher);
         IAiVisionClient aiVisionClient = new FallbackAiVisionClient(
             _geminiVisionClient,
             _deepSeekVisionClient,
+            _openAiCompatibleVisionClient,
             _secretProtector,
             _logger);
         _overlayPresenter = new OverlayPresenter(Dispatcher);
@@ -138,8 +143,10 @@ public partial class App : WpfApplication
             settingsStore,
             _secretProtector,
             _historyStore,
-            _logger);
+            _logger,
+            _clipboardService);
 
+        _sessionController.SettingsChanged += OnSessionSettingsChanged;
         _sessionController.Start();
 
         _mainWindow = new MainWindow(
@@ -153,11 +160,15 @@ public partial class App : WpfApplication
             _updateService,
             _updateInstaller,
             HandleSettingsSaved,
-            _currentVersion);
+            _currentVersion,
+            aiVisionClient);
 
-        _trayIconHost = new TrayIconHost(_sessionController.CurrentSettings.CaptureHotkey);
+        _trayIconHost = new TrayIconHost(
+            _sessionController.CurrentSettings.CaptureHotkey,
+            _sessionController.CurrentSettings.PromptMode);
         _trayIconHost.DashboardRequested += OnTrayDashboardRequested;
         _trayIconHost.CaptureClicked += OnTrayCaptureClicked;
+        _trayIconHost.PromptModeRequested += OnTrayPromptModeRequested;
         _trayIconHost.SettingsClicked += OnTraySettingsClicked;
         _trayIconHost.CheckForUpdatesRequested += OnTrayCheckForUpdatesRequested;
         _trayIconHost.ExitClicked += OnTrayExitClicked;
@@ -186,15 +197,25 @@ public partial class App : WpfApplication
         }
 
         AppSettings settings = _sessionController.CurrentSettings;
-        string primaryApiKey = _secretProtector.Unprotect(settings.GetEncryptedApiKey(settings.PrimaryProvider));
-        bool hasPrimaryKey = !string.IsNullOrWhiteSpace(primaryApiKey);
-        bool hasEnabledFallbackKey = settings.EnableFallback
-            && !string.IsNullOrWhiteSpace(_secretProtector.Unprotect(settings.GetEncryptedApiKey(settings.FallbackProvider)));
+        bool isPrimaryReady = IsProviderConfigured(settings, settings.PrimaryProvider);
+        bool isFallbackReady = settings.EnableFallback && IsProviderConfigured(settings, settings.FallbackProvider);
 
-        if (!hasPrimaryKey && !hasEnabledFallbackKey)
+        if (!isPrimaryReady && !isFallbackReady)
         {
             _mainWindow.ShowFirstRunSetupNotice();
         }
+    }
+
+    private bool IsProviderConfigured(AppSettings settings, AiProvider provider)
+    {
+        if (provider == AiProvider.OpenAiCompatible
+            && AppSettings.IsLocalEndpoint(settings.OpenAiCompatibleBaseUrl))
+        {
+            return true;
+        }
+
+        string apiKey = _secretProtector?.Unprotect(settings.GetEncryptedApiKey(provider)) ?? string.Empty;
+        return !string.IsNullOrWhiteSpace(apiKey);
     }
 
     private void OnTrayDashboardRequested(object? sender, EventArgs e) =>
@@ -202,6 +223,15 @@ public partial class App : WpfApplication
 
     private void OnTrayCaptureClicked(object? sender, EventArgs e) =>
         _sessionController?.TriggerCapture();
+
+    private void OnTrayPromptModeRequested(object? sender, PromptMode mode) =>
+        _sessionController?.SetPromptMode(mode);
+
+    private void OnSessionSettingsChanged(object? sender, AppSettings settings)
+    {
+        _trayIconHost?.UpdateCaptureHotkeyLabel(settings.CaptureHotkey);
+        _trayIconHost?.UpdatePromptMode(settings.PromptMode);
+    }
 
     private void OnTraySettingsClicked(object? sender, EventArgs e)
     {
@@ -372,7 +402,6 @@ public partial class App : WpfApplication
     private void HandleSettingsSaved(AppSettings updatedSettings)
     {
         _sessionController?.ApplyAndSaveSettings(updatedSettings);
-        _trayIconHost?.UpdateCaptureHotkeyLabel(updatedSettings.CaptureHotkey);
     }
 
     private void DisposeApplicationResources()
@@ -402,6 +431,7 @@ public partial class App : WpfApplication
         {
             _trayIconHost.DashboardRequested -= OnTrayDashboardRequested;
             _trayIconHost.CaptureClicked -= OnTrayCaptureClicked;
+            _trayIconHost.PromptModeRequested -= OnTrayPromptModeRequested;
             _trayIconHost.SettingsClicked -= OnTraySettingsClicked;
             _trayIconHost.CheckForUpdatesRequested -= OnTrayCheckForUpdatesRequested;
             _trayIconHost.ExitClicked -= OnTrayExitClicked;
@@ -413,8 +443,12 @@ public partial class App : WpfApplication
         _updateService = null;
         _updateInstaller = null;
 
-        _sessionController?.Dispose();
-        _sessionController = null;
+        if (_sessionController is not null)
+        {
+            _sessionController.SettingsChanged -= OnSessionSettingsChanged;
+            _sessionController.Dispose();
+            _sessionController = null;
+        }
 
         _overlayPresenter?.Dispose();
         _overlayPresenter = null;
@@ -424,6 +458,11 @@ public partial class App : WpfApplication
 
         _deepSeekVisionClient?.Dispose();
         _deepSeekVisionClient = null;
+
+        _openAiCompatibleVisionClient?.Dispose();
+        _openAiCompatibleVisionClient = null;
+
+        _clipboardService = null;
 
         _hotkeyManager?.Dispose();
         _hotkeyManager = null;

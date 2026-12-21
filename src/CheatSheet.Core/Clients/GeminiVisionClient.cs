@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,11 +12,8 @@ public sealed class GeminiVisionClient : IProviderVisionClient, IDisposable
 {
     private const string InteractionsEndpointUrl = "https://generativelanguage.googleapis.com/v1/interactions";
     private const string ApiKeyHeaderName = "x-goog-api-key";
-    private const string SolvePrompt = "Solve the question shown in this image and return the final answer and step-by-step explanation.";
-    private const string SystemInstruction =
-        "You are a concise, accurate tutor and problem solver. Carefully read the question shown in the image and solve it accurately. " +
-        "Return JSON with finalAnswer containing only the direct final answer and explanation containing a brief, clear step-by-step walkthrough. " +
-        "Use clean Unicode math symbols (×, ÷, ², √, →, ≠, ≤, ≥, π) and never use raw LaTeX backslashes or markdown formatting.";
+    private const string ConnectionPingPrompt =
+        "Reply with JSON: {\"finalAnswer\":\"OK\",\"explanation\":\"Connected.\"}";
 
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -73,12 +71,13 @@ public sealed class GeminiVisionClient : IProviderVisionClient, IDisposable
     public async Task<SolverResult> SolveAsync(
         byte[] pngImageBytes,
         string modelName,
-        ThinkingLevel thinkingLevel,
+        AppSettings settings,
         string apiKey,
         CancellationToken cancellationToken = default,
         IProgress<string>? activeModelProgress = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(settings);
 
         string resolvedModel = ResolveModelName(modelName);
 
@@ -98,7 +97,7 @@ public sealed class GeminiVisionClient : IProviderVisionClient, IDisposable
                 resolvedModel);
         }
 
-        using HttpRequestMessage request = CreateInteractionRequest(pngImageBytes, resolvedModel, thinkingLevel, apiKey.Trim());
+        using HttpRequestMessage request = CreateInteractionRequest(pngImageBytes, resolvedModel, settings, apiKey.Trim());
         activeModelProgress?.Report(resolvedModel);
 
         return await VisionClientHelper.SendAndParseAsync(
@@ -109,6 +108,52 @@ public sealed class GeminiVisionClient : IProviderVisionClient, IDisposable
             GeminiResponseParser.ParseInteractionResponse,
             cancellationToken,
             _requestTimeout).ConfigureAwait(false);
+    }
+
+    public async Task<ConnectionTestResult> TestConnectionAsync(
+        string modelName,
+        AppSettings settings,
+        string apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        string resolvedModel = ResolveModelName(modelName);
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            return ConnectionTestResult.Failure(
+                resolvedModel,
+                0,
+                "Gemini API key is missing. Enter your API key to test the connection.");
+        }
+
+        using HttpRequestMessage request = CreatePingRequest(resolvedModel, apiKey.Trim());
+        Stopwatch stopwatch = Stopwatch.StartNew();
+
+        VisionClientHelper.HttpCallOutcome outcome = await VisionClientHelper.SendAsync(
+            _httpClient,
+            request,
+            "Gemini",
+            resolvedModel,
+            cancellationToken,
+            _requestTimeout).ConfigureAwait(false);
+
+        stopwatch.Stop();
+
+        if (!outcome.IsSuccess)
+        {
+            return ConnectionTestResult.Failure(
+                resolvedModel,
+                stopwatch.ElapsedMilliseconds,
+                outcome.FailureResult!.ErrorMessage);
+        }
+
+        return ConnectionTestResult.Success(
+            resolvedModel,
+            stopwatch.ElapsedMilliseconds,
+            $"Connected to {resolvedModel} in {stopwatch.ElapsedMilliseconds} ms.");
     }
 
     internal static string ResolveModelName(string? modelName) =>
@@ -130,21 +175,42 @@ public sealed class GeminiVisionClient : IProviderVisionClient, IDisposable
     private static HttpRequestMessage CreateInteractionRequest(
         byte[] pngImageBytes,
         string modelName,
-        ThinkingLevel thinkingLevel,
+        AppSettings settings,
         string apiKey)
     {
         InteractionRequestPayload payload = new(
             Model: modelName,
             Store: false,
-            SystemInstruction: SystemInstruction,
+            SystemInstruction: PromptInstructionBuilder.BuildGeminiSystemInstruction(settings),
             Input:
             [
-                InputPartPayload.FromText(SolvePrompt),
+                InputPartPayload.FromText(PromptInstructionBuilder.BuildUserPrompt(settings)),
                 InputPartPayload.FromPngImage(Convert.ToBase64String(pngImageBytes))
             ],
-            GenerationConfig: new GenerationConfigPayload(VisionClientHelper.FormatThinkingLevel(thinkingLevel)),
+            GenerationConfig: new GenerationConfigPayload(VisionClientHelper.FormatThinkingLevel(settings.ThinkingLevel)),
             ResponseFormat: StructuredResponseFormat);
 
+        return CreateJsonPostRequest(payload, apiKey);
+    }
+
+    private static HttpRequestMessage CreatePingRequest(string modelName, string apiKey)
+    {
+        InteractionRequestPayload payload = new(
+            Model: modelName,
+            Store: false,
+            SystemInstruction: null,
+            Input:
+            [
+                InputPartPayload.FromText(ConnectionPingPrompt)
+            ],
+            GenerationConfig: new GenerationConfigPayload(VisionClientHelper.FormatThinkingLevel(ThinkingLevel.Low)),
+            ResponseFormat: null);
+
+        return CreateJsonPostRequest(payload, apiKey);
+    }
+
+    private static HttpRequestMessage CreateJsonPostRequest(InteractionRequestPayload payload, string apiKey)
+    {
         string jsonBody = JsonSerializer.Serialize(payload, SerializerOptions);
 
         HttpRequestMessage request = new(HttpMethod.Post, InteractionsEndpointUrl)
@@ -159,10 +225,10 @@ public sealed class GeminiVisionClient : IProviderVisionClient, IDisposable
     private sealed record InteractionRequestPayload(
         [property: JsonPropertyName("model")] string Model,
         [property: JsonPropertyName("store")] bool Store,
-        [property: JsonPropertyName("system_instruction")] string SystemInstruction,
+        [property: JsonPropertyName("system_instruction")] string? SystemInstruction,
         [property: JsonPropertyName("input")] IReadOnlyList<InputPartPayload> Input,
         [property: JsonPropertyName("generation_config")] GenerationConfigPayload GenerationConfig,
-        [property: JsonPropertyName("response_format")] ResponseFormatPayload ResponseFormat);
+        [property: JsonPropertyName("response_format")] ResponseFormatPayload? ResponseFormat);
 
     private sealed record InputPartPayload(
         [property: JsonPropertyName("type")] string Type,

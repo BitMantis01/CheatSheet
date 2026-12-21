@@ -245,9 +245,13 @@ public partial class HistoryView : WpfUserControl
         DetailTimestampText.Text = selected.FullTimestamp;
         DetailModelUsedText.Text = selected.ModelBadgeText;
         DetailPrimaryModelText.Text = selected.PrimaryModelText;
+        DetailModeText.Text = selected.ModeName;
         DetailDurationText.Text = selected.DurationLabel;
         DetailDimensionsText.Text = selected.DimensionsLabel;
         DetailFallbackText.Visibility = entry.UsedFallback ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+
+        DetailPrimaryHeadingText.Text = selected.PrimaryHeading;
+        DetailSecondaryHeadingText.Text = selected.SecondaryHeading;
 
         if (entry.IsSuccess)
         {

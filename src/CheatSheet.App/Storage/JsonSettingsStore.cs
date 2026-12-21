@@ -211,6 +211,18 @@ public sealed class JsonSettingsStore : ISettingsStore
             ? settings.ThinkingLevel
             : defaults.ThinkingLevel;
 
+        PromptMode promptMode = Enum.IsDefined(settings.PromptMode)
+            ? settings.PromptMode
+            : PromptMode.StudySolver;
+
+        string translateTargetLanguage = string.IsNullOrWhiteSpace(settings.TranslateTargetLanguage)
+            ? AppSettings.DefaultTranslateTargetLanguage
+            : settings.TranslateTargetLanguage.Trim();
+
+        string openAiCompatibleBaseUrl = string.IsNullOrWhiteSpace(settings.OpenAiCompatibleBaseUrl)
+            ? AppSettings.DefaultOpenAiCompatibleBaseUrl
+            : settings.OpenAiCompatibleBaseUrl.Trim();
+
         OverlayTheme theme = Enum.IsDefined(settings.Theme)
             ? settings.Theme
             : defaults.Theme;
@@ -247,6 +259,9 @@ public sealed class JsonSettingsStore : ISettingsStore
             PrimaryModelName = primaryModelName,
             FallbackProvider = fallbackProvider,
             FallbackModelName = fallbackModelName,
+            PromptMode = promptMode,
+            TranslateTargetLanguage = translateTargetLanguage,
+            CustomPrompt = settings.CustomPrompt ?? string.Empty,
             ThinkingLevel = thinkingLevel,
             Opacity = opacity,
             MaxWidth = maxWidth,
@@ -256,6 +271,8 @@ public sealed class JsonSettingsStore : ISettingsStore
             DismissHotkey = dismissHotkey,
             EncryptedApiKey = settings.EncryptedApiKey ?? string.Empty,
             EncryptedDeepSeekApiKey = settings.EncryptedDeepSeekApiKey ?? string.Empty,
+            OpenAiCompatibleBaseUrl = openAiCompatibleBaseUrl,
+            EncryptedOpenAiCompatibleApiKey = settings.EncryptedOpenAiCompatibleApiKey ?? string.Empty,
             SelectionOutlineStyle = selectionOutlineStyle,
             SelectionOutlineColor = selectionOutlineColor,
             SelectionOutlineThickness = selectionOutlineThickness,

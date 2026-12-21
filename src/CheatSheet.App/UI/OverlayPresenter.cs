@@ -56,6 +56,15 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
     public void HideAnswerOverlay() =>
         RunOnUiThread(() => _answerWindow.HideOverlay());
 
+    public void ToggleExplanationVisibility() =>
+        RunOnUiThread(() => _answerWindow.ToggleExplanationVisibility());
+
+    public void TogglePinPosition() =>
+        RunOnUiThread(() => _answerWindow.TogglePinPosition());
+
+    public void ShowCopiedFeedback() =>
+        RunOnUiThread(() => _answerWindow.ShowCopiedFeedback());
+
     public void ApplySettings(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

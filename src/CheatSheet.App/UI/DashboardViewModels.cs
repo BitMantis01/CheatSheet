@@ -1,5 +1,6 @@
 using System.Globalization;
 using CheatSheet.Core.Models;
+using CheatSheet.Core.Services;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfColor = System.Windows.Media.Color;
 using WpfSolidColorBrush = System.Windows.Media.SolidColorBrush;
@@ -27,6 +28,11 @@ internal sealed class HistoryEntryViewModel
             ? $"{entry.RegionWidth} × {entry.RegionHeight} px"
             : "—";
 
+        PromptDisplayLabels labels = PromptInstructionBuilder.GetDisplayLabels(entry.Mode);
+        ModeName = labels.ModeName;
+        PrimaryHeading = labels.PrimaryHeading;
+        SecondaryHeading = labels.SecondaryHeading;
+
         ModelBadgeText = string.IsNullOrWhiteSpace(entry.ModelUsed) ? "Unknown model" : entry.ModelUsed.Trim();
         PrimaryModelText = string.IsNullOrWhiteSpace(entry.PrimaryModel) ? ModelBadgeText : entry.PrimaryModel.Trim();
         MetaSummary = $"{ModelBadgeText} · {ClockTimestamp} · {DurationLabel}";
@@ -44,6 +50,9 @@ internal sealed class HistoryEntryViewModel
     public string FullTimestamp { get; }
     public string DurationLabel { get; }
     public string DimensionsLabel { get; }
+    public string ModeName { get; }
+    public string PrimaryHeading { get; }
+    public string SecondaryHeading { get; }
     public string ModelBadgeText { get; }
     public string PrimaryModelText { get; }
     public string MetaSummary { get; }
@@ -63,6 +72,7 @@ internal sealed class HistoryEntryViewModel
             || ContainsIgnoreCase(Entry.Explanation, needle)
             || ContainsIgnoreCase(Entry.ModelUsed, needle)
             || ContainsIgnoreCase(Entry.PrimaryModel, needle)
+            || ContainsIgnoreCase(ModeName, needle)
             || ContainsIgnoreCase(Entry.ErrorMessage, needle)
             || ContainsIgnoreCase(Entry.ErrorKind.ToString(), needle);
     }
@@ -75,7 +85,7 @@ internal sealed class HistoryEntryViewModel
     public string BuildCopyableFullText()
     {
         string fallbackNote = Entry.UsedFallback ? " (Fallback)" : string.Empty;
-        string header = $"[{FullTimestamp}] {ModelBadgeText}{fallbackNote} · {DurationLabel} · {DimensionsLabel}";
+        string header = $"[{FullTimestamp}] {ModeName} · {ModelBadgeText}{fallbackNote} · {DurationLabel} · {DimensionsLabel}";
 
         if (!Entry.IsSuccess)
         {
@@ -86,8 +96,8 @@ internal sealed class HistoryEntryViewModel
         string explanation = Entry.Explanation.Trim();
 
         return string.IsNullOrEmpty(explanation)
-            ? $"{header}{Environment.NewLine}{Environment.NewLine}Final Answer:{Environment.NewLine}{answer}"
-            : $"{header}{Environment.NewLine}{Environment.NewLine}Final Answer:{Environment.NewLine}{answer}{Environment.NewLine}{Environment.NewLine}Explanation:{Environment.NewLine}{explanation}";
+            ? $"{header}{Environment.NewLine}{Environment.NewLine}{PrimaryHeading}:{Environment.NewLine}{answer}"
+            : $"{header}{Environment.NewLine}{Environment.NewLine}{PrimaryHeading}:{Environment.NewLine}{answer}{Environment.NewLine}{Environment.NewLine}{SecondaryHeading}:{Environment.NewLine}{explanation}";
     }
 
     private static string BuildCardSummary(string rawText, string fallback)

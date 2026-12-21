@@ -16,9 +16,11 @@ public sealed class SessionController : IDisposable
     private readonly ISecretProtector _secretProtector;
     private readonly IPromptHistoryStore _historyStore;
     private readonly IAppLogger _logger;
+    private readonly IClipboardService? _clipboardService;
     private readonly object _stateLock = new();
 
     private CancellationTokenSource? _activeRequestCts;
+    private SolverResult? _activeDisplayedResult;
     private bool _disposed;
 
     public SessionController(
@@ -29,7 +31,8 @@ public sealed class SessionController : IDisposable
         ISettingsStore settingsStore,
         ISecretProtector secretProtector,
         IPromptHistoryStore? historyStore = null,
-        IAppLogger? logger = null)
+        IAppLogger? logger = null,
+        IClipboardService? clipboardService = null)
     {
         ArgumentNullException.ThrowIfNull(hotkeyManager);
         ArgumentNullException.ThrowIfNull(overlayPresenter);
@@ -46,12 +49,16 @@ public sealed class SessionController : IDisposable
         _secretProtector = secretProtector;
         _historyStore = historyStore ?? new InMemoryPromptHistoryStore();
         _logger = logger ?? new InMemoryAppLogger();
+        _clipboardService = clipboardService;
 
         CurrentState = SessionState.Idle;
         CurrentSettings = new AppSettings();
 
         _hotkeyManager.CaptureRequested += OnCaptureRequested;
         _hotkeyManager.DismissRequested += OnDismissRequested;
+        _hotkeyManager.CopyAnswerRequested += OnCopyAnswerRequested;
+        _hotkeyManager.ToggleExplanationRequested += OnToggleExplanationRequested;
+        _hotkeyManager.TogglePinRequested += OnTogglePinRequested;
         _overlayPresenter.RegionSelected += OnRegionSelected;
         _overlayPresenter.SelectionCancelled += OnSelectionCancelled;
     }
@@ -90,6 +97,7 @@ public sealed class SessionController : IDisposable
 
             previousState = CurrentState;
             requestToCancel = DetachActiveRequestUnsafe();
+            _activeDisplayedResult = null;
             CurrentState = SessionState.Selecting;
         }
 
@@ -102,6 +110,11 @@ public sealed class SessionController : IDisposable
         else if (previousState == SessionState.Idle)
         {
             _hotkeyManager.EnableEscapeDismiss();
+        }
+
+        if (previousState == SessionState.ShowingAnswer)
+        {
+            _hotkeyManager.DisableOverlayActionHotkeys();
         }
 
         _logger.LogInfo("Capture", "Selection overlay opened.");
@@ -122,11 +135,17 @@ public sealed class SessionController : IDisposable
 
             previousState = CurrentState;
             requestToCancel = DetachActiveRequestUnsafe();
+            _activeDisplayedResult = null;
             CurrentState = SessionState.Idle;
         }
 
         CancelSafely(requestToCancel);
         HideOverlayForState(previousState);
+        if (previousState == SessionState.ShowingAnswer)
+        {
+            _hotkeyManager.DisableOverlayActionHotkeys();
+        }
+
         _hotkeyManager.DisableEscapeDismiss();
         _logger.LogInfo("Dismiss", $"Dismissed overlay from {previousState} state.");
     }
@@ -139,6 +158,7 @@ public sealed class SessionController : IDisposable
         SessionState previousState;
         CancellationTokenSource? requestToCancel;
         AppSettings settingsSnapshot;
+        SolverResult replayResult = BuildReplaySolverResult(entry);
 
         lock (_stateLock)
         {
@@ -146,6 +166,7 @@ public sealed class SessionController : IDisposable
 
             previousState = CurrentState;
             requestToCancel = DetachActiveRequestUnsafe();
+            _activeDisplayedResult = replayResult;
             CurrentState = SessionState.ShowingAnswer;
             settingsSnapshot = CurrentSettings;
         }
@@ -161,9 +182,26 @@ public sealed class SessionController : IDisposable
             _hotkeyManager.EnableEscapeDismiss();
         }
 
-        SolverResult replayResult = BuildReplaySolverResult(entry);
+        if (previousState != SessionState.ShowingAnswer)
+        {
+            _hotkeyManager.EnableOverlayActionHotkeys();
+        }
+
         _overlayPresenter.ShowResult(replayResult, settingsSnapshot);
         _logger.LogInfo("History", $"Displayed history entry ({entry.ModelUsed}) on overlay.");
+    }
+
+    public void SetPromptMode(PromptMode mode)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        AppSettings updatedSettings = CurrentSettings with { PromptMode = mode };
+        _settingsStore.Save(updatedSettings);
+        CurrentSettings = updatedSettings;
+
+        _overlayPresenter.ApplySettings(updatedSettings);
+        _logger.LogInfo("Settings", $"Prompt mode set to {mode}.");
+        SettingsChanged?.Invoke(this, updatedSettings);
     }
 
     public void ApplyAndSaveSettings(AppSettings updatedSettings)
@@ -196,11 +234,15 @@ public sealed class SessionController : IDisposable
             _disposed = true;
             previousState = CurrentState;
             requestToCancel = DetachActiveRequestUnsafe();
+            _activeDisplayedResult = null;
             CurrentState = SessionState.Idle;
         }
 
         _hotkeyManager.CaptureRequested -= OnCaptureRequested;
         _hotkeyManager.DismissRequested -= OnDismissRequested;
+        _hotkeyManager.CopyAnswerRequested -= OnCopyAnswerRequested;
+        _hotkeyManager.ToggleExplanationRequested -= OnToggleExplanationRequested;
+        _hotkeyManager.TogglePinRequested -= OnTogglePinRequested;
         _overlayPresenter.RegionSelected -= OnRegionSelected;
         _overlayPresenter.SelectionCancelled -= OnSelectionCancelled;
 
@@ -209,6 +251,11 @@ public sealed class SessionController : IDisposable
         if (previousState != SessionState.Idle)
         {
             HideOverlayForState(previousState);
+            if (previousState == SessionState.ShowingAnswer)
+            {
+                _hotkeyManager.DisableOverlayActionHotkeys();
+            }
+
             _hotkeyManager.DisableEscapeDismiss();
         }
     }
@@ -216,6 +263,66 @@ public sealed class SessionController : IDisposable
     private void OnCaptureRequested(object? sender, EventArgs e) => TriggerCapture();
 
     private void OnDismissRequested(object? sender, EventArgs e) => DismissActiveOverlay();
+
+    private void OnCopyAnswerRequested(object? sender, EventArgs e)
+    {
+        string? answerToCopy = null;
+        lock (_stateLock)
+        {
+            if (_disposed || CurrentState != SessionState.ShowingAnswer)
+            {
+                return;
+            }
+
+            if (_activeDisplayedResult is { IsSuccess: true } displayed &&
+                !string.IsNullOrWhiteSpace(displayed.FinalAnswer))
+            {
+                answerToCopy = displayed.FinalAnswer;
+            }
+        }
+
+        if (answerToCopy is null || _clipboardService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _clipboardService.SetText(answerToCopy);
+            _overlayPresenter.ShowCopiedFeedback();
+            _logger.LogInfo("Overlay", "Copied answer to clipboard.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Overlay", $"Failed to copy answer to clipboard: {ex.Message}");
+        }
+    }
+
+    private void OnToggleExplanationRequested(object? sender, EventArgs e)
+    {
+        lock (_stateLock)
+        {
+            if (_disposed || CurrentState != SessionState.ShowingAnswer)
+            {
+                return;
+            }
+        }
+
+        _overlayPresenter.ToggleExplanationVisibility();
+    }
+
+    private void OnTogglePinRequested(object? sender, EventArgs e)
+    {
+        lock (_stateLock)
+        {
+            if (_disposed || CurrentState != SessionState.ShowingAnswer)
+            {
+                return;
+            }
+        }
+
+        _overlayPresenter.TogglePinPosition();
+    }
 
     private void OnSelectionCancelled(object? sender, EventArgs e)
     {
@@ -260,13 +367,13 @@ public sealed class SessionController : IDisposable
         string primaryApiKey = _secretProtector.UnprotectOrEmpty(
             settingsSnapshot.GetEncryptedApiKey(settingsSnapshot.PrimaryProvider));
 
-        if (!HasConfiguredVisionKey(settingsSnapshot, primaryApiKey))
+        if (!HasUsableApiKey(settingsSnapshot, primaryApiKey))
         {
             _logger.LogWarning("Error", "Capture aborted: no AI API key is configured for the primary or fallback provider.");
             ShowImmediateFailure(
                 SolverResult.Failure(
                     SolverErrorKind.MissingApiKey,
-                    "No AI API key is configured. Open Settings to add a Gemini or DeepSeek API key."),
+                    "No AI API key is configured. Open Settings to configure a provider."),
                 settingsSnapshot);
             return;
         }
@@ -356,6 +463,7 @@ public sealed class SessionController : IDisposable
                 if (shouldPresent)
                 {
                     _activeRequestCts = null;
+                    _activeDisplayedResult = result;
                     CurrentState = SessionState.ShowingAnswer;
                 }
             }
@@ -366,6 +474,7 @@ public sealed class SessionController : IDisposable
             }
 
             RecordAndLogSolveOutcome(result, requestSettings, initialModelLabel, region, stopwatch.ElapsedMilliseconds);
+            _hotkeyManager.EnableOverlayActionHotkeys();
             _overlayPresenter.ShowResult(result, latestSettings);
         }
     }
@@ -415,7 +524,8 @@ public sealed class SessionController : IDisposable
             ErrorKind: result.ErrorKind,
             ErrorMessage: result.ErrorMessage,
             RegionWidth: region.Width,
-            RegionHeight: region.Height);
+            RegionHeight: region.Height,
+            Mode: requestSettings.PromptMode);
 
         _historyStore.Record(entry);
 
@@ -457,7 +567,7 @@ public sealed class SessionController : IDisposable
     }
 
     private static string ResolveInitialModelLabel(AppSettings settings, string primaryApiKey) =>
-        !string.IsNullOrWhiteSpace(primaryApiKey)
+        IsProviderReady(settings.PrimaryProvider, primaryApiKey, settings)
             ? settings.ResolvePrimaryModelName()
             : settings.ResolveFallbackModelName();
 
@@ -516,12 +626,14 @@ public sealed class SessionController : IDisposable
             transitioned = !_disposed && CurrentState == SessionState.Selecting;
             if (transitioned)
             {
+                _activeDisplayedResult = failureResult;
                 CurrentState = SessionState.ShowingAnswer;
             }
         }
 
         if (transitioned)
         {
+            _hotkeyManager.EnableOverlayActionHotkeys();
             _overlayPresenter.ShowResult(failureResult, settings);
         }
     }
@@ -555,16 +667,25 @@ public sealed class SessionController : IDisposable
         }
     }
 
-    private bool HasConfiguredVisionKey(AppSettings settings, string primaryApiKey)
+    private bool HasUsableApiKey(AppSettings settings, string primaryApiKey)
     {
-        if (!string.IsNullOrWhiteSpace(primaryApiKey))
+        if (IsProviderReady(settings.PrimaryProvider, primaryApiKey, settings))
         {
             return true;
         }
 
-        return settings.EnableFallback &&
-               !string.IsNullOrWhiteSpace(_secretProtector.UnprotectOrEmpty(settings.GetEncryptedApiKey(settings.FallbackProvider)));
+        if (!settings.EnableFallback)
+        {
+            return false;
+        }
+
+        string fallbackApiKey = _secretProtector.UnprotectOrEmpty(settings.GetEncryptedApiKey(settings.FallbackProvider));
+        return IsProviderReady(settings.FallbackProvider, fallbackApiKey, settings);
     }
+
+    private static bool IsProviderReady(AiProvider provider, string apiKey, AppSettings settings) =>
+        !string.IsNullOrWhiteSpace(apiKey) ||
+        (provider == AiProvider.OpenAiCompatible && AppSettings.IsLocalEndpoint(settings.OpenAiCompatibleBaseUrl));
 
     private void RegisterValidHotkeys(AppSettings settings)
     {

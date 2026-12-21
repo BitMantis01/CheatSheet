@@ -66,6 +66,7 @@ public sealed class SessionControllerTests
 
         Assert.Equal(SessionState.ShowingAnswer, fixture.Controller.CurrentState);
         Assert.True(fixture.Hotkeys.IsEscapeDismissEnabled);
+        Assert.True(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
         Assert.Equal(expectedResult, fixture.Presenter.LastShownResult);
 
         PromptHistoryEntry recorded = Assert.Single(fixture.HistoryStore.GetEntries());
@@ -75,6 +76,7 @@ public sealed class SessionControllerTests
         Assert.Equal("gemini-4-hydrogen", recorded.PrimaryModel);
         Assert.Equal("gemini-4-hydrogen", recorded.ModelUsed);
         Assert.False(recorded.UsedFallback);
+        Assert.Equal(PromptMode.StudySolver, recorded.Mode);
         Assert.Equal(ValidRegion.Width, recorded.RegionWidth);
         Assert.Equal(ValidRegion.Height, recorded.RegionHeight);
         Assert.True(recorded.DurationMs >= 0);
@@ -83,6 +85,7 @@ public sealed class SessionControllerTests
 
         Assert.Equal(SessionState.Idle, fixture.Controller.CurrentState);
         Assert.False(fixture.Hotkeys.IsEscapeDismissEnabled);
+        Assert.False(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
         Assert.False(fixture.Presenter.IsAnswerOverlayVisible);
         Assert.Contains(fixture.Logger.GetEntries(), e => e.Category == "Dismiss");
     }
@@ -171,6 +174,7 @@ public sealed class SessionControllerTests
 
         Assert.Equal(SessionState.ShowingAnswer, fixture.Controller.CurrentState);
         Assert.True(fixture.Hotkeys.IsEscapeDismissEnabled);
+        Assert.True(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
         Assert.True(fixture.Presenter.IsAnswerOverlayVisible);
         Assert.NotNull(fixture.Presenter.LastShownResult);
         Assert.True(fixture.Presenter.LastShownResult!.IsSuccess);
@@ -486,8 +490,142 @@ public sealed class SessionControllerTests
 
         Assert.Equal(SessionState.Selecting, fixture.Controller.CurrentState);
         Assert.True(fixture.Hotkeys.IsEscapeDismissEnabled);
+        Assert.False(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
         Assert.True(fixture.Presenter.IsSelectionOverlayVisible);
         Assert.False(fixture.Presenter.IsAnswerOverlayVisible);
+    }
+
+    [Fact]
+    public async Task OverlayActionHotkeys_WorkOnlyInShowingAnswerAndCopyAnswerGivesFeedback()
+    {
+        TestFixture fixture = new(new AppSettings
+        {
+            EncryptedApiKey = "enc:my-key",
+            PromptMode = PromptMode.Translate
+        });
+        fixture.AiClient.SolveHandler = (_, _, _, _) =>
+            Task.FromResult(SolverResult.Success("Bonjour", "French greeting", "gemini-4-hydrogen"));
+        fixture.Controller.Start();
+
+        // While Idle, action hotkeys are disabled and raising events does nothing.
+        Assert.False(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
+        fixture.Hotkeys.RaiseCopyAnswerRequested();
+        fixture.Hotkeys.RaiseToggleExplanationRequested();
+        fixture.Hotkeys.RaiseTogglePinRequested();
+        Assert.Null(fixture.Clipboard.LastCopiedText);
+        Assert.Equal(0, fixture.Presenter.ToggleExplanationCount);
+        Assert.Equal(0, fixture.Presenter.TogglePinCount);
+
+        fixture.Controller.TriggerCapture();
+        Assert.False(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
+
+        Task shownTask = fixture.Presenter.WaitForResultShownAsync();
+        fixture.Presenter.RaiseRegionSelected(ValidRegion);
+        await shownTask;
+
+        Assert.Equal(SessionState.ShowingAnswer, fixture.Controller.CurrentState);
+        Assert.True(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
+        Assert.Equal(PromptMode.Translate, Assert.Single(fixture.HistoryStore.GetEntries()).Mode);
+
+        fixture.Hotkeys.RaiseCopyAnswerRequested();
+        fixture.Hotkeys.RaiseToggleExplanationRequested();
+        fixture.Hotkeys.RaiseTogglePinRequested();
+
+        Assert.Equal("Bonjour", fixture.Clipboard.LastCopiedText);
+        Assert.Equal(1, fixture.Presenter.CopiedFeedbackCount);
+        Assert.Equal(1, fixture.Presenter.ToggleExplanationCount);
+        Assert.Equal(1, fixture.Presenter.TogglePinCount);
+
+        fixture.Controller.Dispose();
+        Assert.False(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
+    }
+
+    [Fact]
+    public void OverlayActionHotkeys_CopyAnswerDoesNothingForFailureResult()
+    {
+        TestFixture fixture = new(new AppSettings { EncryptedApiKey = string.Empty });
+        fixture.Controller.Start();
+        fixture.Controller.TriggerCapture();
+        fixture.Presenter.RaiseRegionSelected(ValidRegion);
+
+        Assert.Equal(SessionState.ShowingAnswer, fixture.Controller.CurrentState);
+        Assert.True(fixture.Hotkeys.AreOverlayActionHotkeysEnabled);
+
+        fixture.Hotkeys.RaiseCopyAnswerRequested();
+
+        Assert.Null(fixture.Clipboard.LastCopiedText);
+        Assert.Equal(0, fixture.Presenter.CopiedFeedbackCount);
+    }
+
+    [Fact]
+    public void SetPromptMode_PersistsAppliesLogsAndRaisesSettingsChanged()
+    {
+        TestFixture fixture = new(new AppSettings { PromptMode = PromptMode.StudySolver });
+        fixture.Controller.Start();
+        AppSettings? observed = null;
+        fixture.Controller.SettingsChanged += (_, s) => observed = s;
+
+        fixture.Controller.SetPromptMode(PromptMode.CodeExplainer);
+
+        Assert.Equal(PromptMode.CodeExplainer, fixture.Controller.CurrentSettings.PromptMode);
+        Assert.Equal(PromptMode.CodeExplainer, fixture.SettingsStore.SavedSettings!.PromptMode);
+        Assert.Equal(PromptMode.CodeExplainer, fixture.Presenter.LastAppliedSettings!.PromptMode);
+        Assert.Equal(PromptMode.CodeExplainer, observed!.PromptMode);
+        Assert.Contains(fixture.Logger.GetEntries(), e => e.Category == "Settings" && e.Message.Contains("CodeExplainer"));
+    }
+
+    [Fact]
+    public async Task RegionSelected_LocalOpenAiCompatiblePrimaryWithoutApiKey_ProceedsWithCaptureAndUsesPrimaryModelLabel()
+    {
+        TestFixture fixture = new(new AppSettings
+        {
+            PrimaryProvider = AiProvider.OpenAiCompatible,
+            PrimaryModelName = "gemma3:12b",
+            OpenAiCompatibleBaseUrl = "http://localhost:11434/v1",
+            EncryptedOpenAiCompatibleApiKey = string.Empty,
+            EnableFallback = false
+        });
+
+        TaskCompletionSource<SolverResult> pendingSolve = new();
+        fixture.AiClient.SolveHandler = (_, _, _, _) => pendingSolve.Task;
+        fixture.Controller.Start();
+        fixture.Controller.TriggerCapture();
+        fixture.Presenter.RaiseRegionSelected(ValidRegion);
+
+        Assert.Equal(SessionState.Analyzing, fixture.Controller.CurrentState);
+        Assert.Equal("gemma3:12b", fixture.Presenter.LastThinkingModelLabel);
+        Assert.Equal(1, fixture.Capturer.CaptureCallCount);
+        Assert.Equal(1, fixture.AiClient.SolveCallCount);
+
+        Task shownTask = fixture.Presenter.WaitForResultShownAsync();
+        pendingSolve.SetResult(SolverResult.Success("ok", "local", "gemma3:12b"));
+        await shownTask;
+
+        Assert.Equal(SessionState.ShowingAnswer, fixture.Controller.CurrentState);
+    }
+
+    [Fact]
+    public void RegionSelected_LocalOpenAiCompatibleFallbackWithoutApiKey_ProceedsWithCapture()
+    {
+        TestFixture fixture = new(new AppSettings
+        {
+            PrimaryProvider = AiProvider.Gemini,
+            EncryptedApiKey = string.Empty,
+            EnableFallback = true,
+            FallbackProvider = AiProvider.OpenAiCompatible,
+            FallbackModelName = "qwen2.5vl:7b",
+            OpenAiCompatibleBaseUrl = "http://127.0.0.1:11434/v1",
+            EncryptedOpenAiCompatibleApiKey = string.Empty
+        });
+
+        fixture.AiClient.SolveHandler = (_, _, _, _) =>
+            Task.FromResult(SolverResult.Success("ok", "local fallback", "qwen2.5vl:7b") with { UsedFallback = true });
+        fixture.Controller.Start();
+        fixture.Controller.TriggerCapture();
+        fixture.Presenter.RaiseRegionSelected(ValidRegion);
+
+        Assert.Equal(1, fixture.Capturer.CaptureCallCount);
+        Assert.Equal(1, fixture.AiClient.SolveCallCount);
     }
 
     [Fact]
@@ -643,6 +781,7 @@ public sealed class SessionControllerTests
             SecretProtector = new FakeSecretProtector();
             HistoryStore = new InMemoryPromptHistoryStore();
             Logger = new InMemoryAppLogger();
+            Clipboard = new FakeClipboardService();
 
             Controller = new SessionController(
                 Hotkeys,
@@ -652,7 +791,8 @@ public sealed class SessionControllerTests
                 SettingsStore,
                 SecretProtector,
                 HistoryStore,
-                Logger);
+                Logger,
+                Clipboard);
         }
 
         public List<string> CallOrder { get; }
@@ -664,6 +804,7 @@ public sealed class SessionControllerTests
         public FakeSecretProtector SecretProtector { get; }
         public InMemoryPromptHistoryStore HistoryStore { get; }
         public InMemoryAppLogger Logger { get; }
+        public FakeClipboardService Clipboard { get; }
         public SessionController Controller { get; }
 
         public void Dispose() => Controller.Dispose();
@@ -673,12 +814,16 @@ public sealed class SessionControllerTests
     {
         public event EventHandler? CaptureRequested;
         public event EventHandler? DismissRequested;
+        public event EventHandler? CopyAnswerRequested;
+        public event EventHandler? ToggleExplanationRequested;
+        public event EventHandler? TogglePinRequested;
 
         public HotkeyBinding? RegisteredCaptureHotkey { get; private set; }
         public HotkeyBinding? RegisteredDismissHotkey { get; private set; }
         public int CaptureRegisterCount { get; private set; }
         public int DismissRegisterCount { get; private set; }
         public bool IsEscapeDismissEnabled { get; private set; }
+        public bool AreOverlayActionHotkeysEnabled { get; private set; }
 
         public bool TryRegisterCaptureHotkey(HotkeyBinding binding)
         {
@@ -704,9 +849,19 @@ public sealed class SessionControllerTests
 
         public void DisableEscapeDismiss() => IsEscapeDismissEnabled = false;
 
+        public void EnableOverlayActionHotkeys() => AreOverlayActionHotkeysEnabled = true;
+
+        public void DisableOverlayActionHotkeys() => AreOverlayActionHotkeysEnabled = false;
+
         public void RaiseCaptureRequested() => CaptureRequested?.Invoke(this, EventArgs.Empty);
 
         public void RaiseDismissRequested() => DismissRequested?.Invoke(this, EventArgs.Empty);
+
+        public void RaiseCopyAnswerRequested() => CopyAnswerRequested?.Invoke(this, EventArgs.Empty);
+
+        public void RaiseToggleExplanationRequested() => ToggleExplanationRequested?.Invoke(this, EventArgs.Empty);
+
+        public void RaiseTogglePinRequested() => TogglePinRequested?.Invoke(this, EventArgs.Empty);
 
         public void Dispose()
         {
@@ -727,6 +882,9 @@ public sealed class SessionControllerTests
         public List<string> ThinkingModelUpdates { get; } = [];
         public SolverResult? LastShownResult { get; private set; }
         public AppSettings? LastAppliedSettings { get; private set; }
+        public int ToggleExplanationCount { get; private set; }
+        public int TogglePinCount { get; private set; }
+        public int CopiedFeedbackCount { get; private set; }
 
         public void ShowSelectionOverlay() => IsSelectionOverlayVisible = true;
 
@@ -759,6 +917,12 @@ public sealed class SessionControllerTests
             IsThinkingVisible = false;
             IsAnswerOverlayVisible = false;
         }
+
+        public void ToggleExplanationVisibility() => ToggleExplanationCount++;
+
+        public void TogglePinPosition() => TogglePinCount++;
+
+        public void ShowCopiedFeedback() => CopiedFeedbackCount++;
 
         public void ApplySettings(AppSettings settings) => LastAppliedSettings = settings;
 
@@ -808,6 +972,21 @@ public sealed class SessionControllerTests
 
             return SolveHandler(pngImageBytes, settings, apiKey, cancellationToken);
         }
+
+        public Task<ConnectionTestResult> TestConnectionAsync(
+            AiProvider provider,
+            string modelName,
+            AppSettings settings,
+            string apiKey,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ConnectionTestResult.Success(modelName, 10, "OK"));
+    }
+
+    private sealed class FakeClipboardService : IClipboardService
+    {
+        public string? LastCopiedText { get; private set; }
+
+        public void SetText(string text) => LastCopiedText = text;
     }
 
     private sealed class FakeSettingsStore(AppSettings initialSettings) : ISettingsStore

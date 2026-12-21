@@ -35,6 +35,7 @@ public partial class MainWindow : WpfWindow
     private readonly Action<AppSettings> _onSettingsSaved;
 
     private bool _allowRealClose;
+    private bool _isSyncingMode;
 
     public MainWindow(
         SessionController sessionController,
@@ -47,7 +48,8 @@ public partial class MainWindow : WpfWindow
         IAppUpdateService updateService,
         IUpdateInstaller updateInstaller,
         Action<AppSettings> onSettingsSaved,
-        string currentVersion = "1.0.2")
+        string currentVersion = "1.1.0",
+        IAiVisionClient? aiVisionClient = null)
     {
         _sessionController = sessionController ?? throw new ArgumentNullException(nameof(sessionController));
         _historyStore = historyStore ?? throw new ArgumentNullException(nameof(historyStore));
@@ -63,6 +65,7 @@ public partial class MainWindow : WpfWindow
         InitializeComponent();
 
         VersionLabelText.Text = FormatVersionTag(currentVersion);
+        PromptModeComboBox.ItemsSource = PromptModeOption.All;
 
         HistoryViewControl.EntryCountChanged += OnHistoryEntryCountChanged;
         HistoryViewControl.Initialize(
@@ -78,7 +81,8 @@ public partial class MainWindow : WpfWindow
             overlayPresenter,
             startupRegistrationService,
             HandleSettingsSavedFromView,
-            _logger);
+            _logger,
+            aiVisionClient);
 
         UpdatesViewControl.UpdateAvailableDetected += OnUpdateAvailableDetected;
         UpdatesViewControl.Initialize(
@@ -192,6 +196,7 @@ public partial class MainWindow : WpfWindow
         UpdatesViewControl.UpdateAvailableDetected -= OnUpdateAvailableDetected;
 
         SettingsViewControl.StopLivePreview();
+        SettingsViewControl.CancelActiveTests();
         HistoryViewControl.Detach();
         LogsViewControl.Detach();
         UpdatesViewControl.Detach();
@@ -273,6 +278,21 @@ public partial class MainWindow : WpfWindow
     private void OnCaptureClicked(object sender, WpfRoutedEventArgs e) =>
         _sessionController.TriggerCapture();
 
+    private void OnPromptModeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingMode || PromptModeComboBox.SelectedItem is not PromptModeOption option)
+        {
+            return;
+        }
+
+        if (_sessionController.CurrentSettings.PromptMode == option.Mode)
+        {
+            return;
+        }
+
+        _sessionController.SetPromptMode(option.Mode);
+    }
+
     private void OnModelStatusClicked(object sender, WpfRoutedEventArgs e) =>
         ShowSettingsRoutingTab();
 
@@ -284,7 +304,11 @@ public partial class MainWindow : WpfWindow
         HighlightAvailableUpdate(latestVersion);
 
     private void OnSessionSettingsChanged(object? sender, AppSettings settings) =>
-        MarshalToUi(() => RefreshRailStatus(settings));
+        MarshalToUi(() =>
+        {
+            RefreshRailStatus(settings);
+            SettingsViewControl.SyncPromptMode(settings.PromptMode);
+        });
 
     private void HandleSettingsSavedFromView(AppSettings updatedSettings)
     {
@@ -295,6 +319,16 @@ public partial class MainWindow : WpfWindow
     private void RefreshRailStatus(AppSettings settings)
     {
         CaptureHotkeyLabel.Text = HotkeyKeyCatalog.FormatBinding(settings.CaptureHotkey);
+
+        _isSyncingMode = true;
+        try
+        {
+            PromptModeComboBox.SelectedItem = PromptModeOption.FindOrDefault(settings.PromptMode);
+        }
+        finally
+        {
+            _isSyncingMode = false;
+        }
 
         if (ModelStatusButton.Template?.FindName("RailMainModelText", ModelStatusButton) is TextBlock mainText)
         {
@@ -332,7 +366,7 @@ public partial class MainWindow : WpfWindow
         string trimmed = (version ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(trimmed))
         {
-            return "v1.0.2";
+            return "v1.1.0";
         }
 
         return trimmed.StartsWith('v') || trimmed.StartsWith('V') ? trimmed : $"v{trimmed}";

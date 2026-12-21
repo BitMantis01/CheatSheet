@@ -33,10 +33,11 @@ internal static class VisionClientHelper
             if (!response.IsSuccessStatusCode)
             {
                 return HttpCallOutcome.Failed(
-                    MapHttpError(providerName, modelName, response.StatusCode, response.ReasonPhrase, responseBody));
+                    MapHttpError(providerName, modelName, response.StatusCode, response.ReasonPhrase, responseBody),
+                    response.StatusCode);
             }
 
-            return HttpCallOutcome.Succeeded(responseBody);
+            return HttpCallOutcome.Succeeded(responseBody, response.StatusCode);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -97,13 +98,17 @@ internal static class VisionClientHelper
         return new CancellationTokenSource(requestTimeout);
     }
 
-    internal readonly record struct HttpCallOutcome(bool IsSuccess, string ResponseBody, SolverResult? FailureResult)
+    internal readonly record struct HttpCallOutcome(
+        bool IsSuccess,
+        string ResponseBody,
+        SolverResult? FailureResult,
+        HttpStatusCode? StatusCode = null)
     {
-        public static HttpCallOutcome Succeeded(string responseBody) =>
-            new(true, responseBody, null);
+        public static HttpCallOutcome Succeeded(string responseBody, HttpStatusCode statusCode = HttpStatusCode.OK) =>
+            new(true, responseBody, null, statusCode);
 
-        public static HttpCallOutcome Failed(SolverResult failureResult) =>
-            new(false, string.Empty, failureResult);
+        public static HttpCallOutcome Failed(SolverResult failureResult, HttpStatusCode? statusCode = null) =>
+            new(false, string.Empty, failureResult, statusCode);
     }
 
     public static string FormatThinkingLevel(ThinkingLevel thinkingLevel) =>
@@ -132,6 +137,10 @@ internal static class VisionClientHelper
                 SolverErrorKind.RateLimited,
                 $"{providerName} API rate limit reached. Wait a moment and try again.",
                 modelName),
+            HttpStatusCode.NotFound => SolverResult.Failure(
+                SolverErrorKind.Unknown,
+                FormatNotFoundError(providerName, responseBody),
+                modelName),
             HttpStatusCode.RequestTimeout => SolverResult.Failure(
                 SolverErrorKind.Timeout,
                 $"The {providerName} API request timed out. Please try again.",
@@ -148,6 +157,14 @@ internal static class VisionClientHelper
                 FormatUnexpectedApiError(providerName, statusCode, reasonPhrase, responseBody),
                 modelName)
         };
+    }
+
+    private static string FormatNotFoundError(string providerName, string responseBody)
+    {
+        string detail = ExtractApiErrorDetail(responseBody);
+        return string.IsNullOrWhiteSpace(detail)
+            ? $"{providerName} model or endpoint not found (404). Check your model name and base URL in Settings."
+            : $"{providerName} model or endpoint not found (404): {detail}";
     }
 
     private static string FormatServiceUnavailableError(

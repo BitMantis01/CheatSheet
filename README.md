@@ -46,7 +46,7 @@ Review your past 20 captures, copy final answers or full explanations, replay an
 ![CheatSheet Dashboard](docs/media/dashboard.png)
 
 ### Settings (AI & Routing, Overlay & Selection, Shortcuts & System)
-Organized into three clean tabs (`AI & Routing`, `Overlay & Selection`, `Shortcuts & System`) to tune transparency, transparent text-only mode, font size, cursor offset, dashed selection box style with live preview, Main & Fallback AI models, DPAPI-encrypted API keys, global hotkeys, and Windows Auto-Startup.
+Organized into three clean tabs (`AI & Routing`, `Overlay & Selection`, `Shortcuts & System`) to choose a Prompt Mode, configure Gemini, DeepSeek, or OpenAI-Compatible providers (with quick presets for OpenAI, Groq, OpenRouter, and zero-key local Ollama / LM Studio), test connections inline, manage DPAPI-encrypted API keys, tune overlay appearance and dashed selection box style with live preview, and customize hotkeys and Windows Auto-Startup.
 
 ![CheatSheet Settings](docs/media/settings.png)
 
@@ -60,10 +60,11 @@ Switch between a crisp Solid Dark (or Light) card and a clean Transparent Text-O
 ## Key Features
 
 - **Native & Lightweight:** Built in C# / .NET 8 WPF (~25–35 MB RAM typical usage) with **zero browser engine** (no Electron or WebView2).
-- **Global Hotkeys:** Capture any region on any monitor with `Ctrl + Alt + C` and dismiss with `Ctrl + Alt + X` or `Esc` (both customizable).
+- **Global & Active-Overlay Hotkeys:** Capture any region on any monitor with `Ctrl + Alt + C` and dismiss with `Ctrl + Alt + X` or `Esc`. While an answer overlay is visible, temporary hotkeys let you copy the answer (`Ctrl + Alt + Y`), toggle the explanation (`Ctrl + Alt + E`), or pin/unpin the overlay position (`Ctrl + Alt + P`) — registered only while active so they never hijack shortcuts when idle.
+- **5 Prompt Modes:** Switch between **Study Solver**, **Translate**, **Code Explainer**, **Summarize**, and **Custom** directly from the sidebar rail, the system tray `Mode` submenu, or Settings (with configurable Target Language for Translate and custom instructions for Custom mode).
 - **Customizable Minimal Selection Box:** Choose outline style (dashed/dotted/solid), color, thickness, opacity, and optional subtle fill with an inline live preview.
 - **Click-Through Cursor-Following Overlay:** Pure non-activating, click-through overlay (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`) with configurable opacity, max width, font size, cursor offset, Dark/Light themes, and **Transparent Text-Only** mode.
-- **Flexible Main & Fallback AI Routing:** Configure a primary Gemini or DeepSeek vision model plus an optional automatic fallback triggered on HTTP 503, rate limits, timeouts, or provider errors.
+- **Flexible Main & Fallback AI Routing:** Configure a primary **Gemini**, **DeepSeek**, or **OpenAI-Compatible** vision model (OpenAI, Groq, OpenRouter, or zero-key local Ollama / LM Studio) plus an optional automatic fallback triggered on HTTP 503, rate limits, timeouts, or provider errors. Use the inline **Test** buttons in Settings to verify endpoints and keys before saving.
 - **Past-20 History & Live Logs Dashboard:** Browse the last 20 captures, copy answers or explanations with one click, replay past answers on the overlay, and monitor live application logs.
 - **Windows Auto-Startup:** Optionally launch quietly minimized to the system tray at Windows sign-in so global hotkeys are immediately ready.
 - **One-Click Verified Self-Updater:** Checks GitHub Releases automatically with **no token required**, renders formatted Markdown release notes in-app, downloads the update, validates the PE executable header and **SHA-256 checksum**, swaps in place, and restarts.
@@ -79,6 +80,7 @@ Switch between a crisp Solid Dark (or Light) card and a clean Transparent Text-O
 3. **Add an API key in Settings** (the Settings tab opens automatically inside the main window on first launch):
    - **Gemini (free tier available, no credit card required):** Get a key at [Google AI Studio](https://aistudio.google.com), paste it into **Gemini API Key**.
    - **DeepSeek (optional, great as main or fallback):** Get a key at [DeepSeek Platform](https://platform.deepseek.com), paste it into **DeepSeek API Key**.
+   - **OpenAI-Compatible (optional, cloud or local):** Pick a quick preset (**OpenAI**, **Groq**, **OpenRouter**, or **Ollama (Local)**) or enter any Chat Completions endpoint URL (e.g. LM Studio). Localhost endpoints work without an API key; click **Test** inline to verify connectivity.
    - Keys are encrypted locally with Windows **DPAPI** before being written to disk.
 4. **Capture and review:** Press `Ctrl + Alt + C`, drag over any question or diagram, read the answer and explanation beside your cursor, and press `Esc` to dismiss.
 
@@ -92,6 +94,7 @@ Switch between a crisp Solid Dark (or Light) card and a clean Transparent Text-O
 | **Gemini** | `gemini-3.5-flash-lite` | Lightweight preset optimized for speed |
 | **Gemini** | `gemma-4-31b-it` | Open-weights multimodal Gemma preset via Gemini API |
 | **DeepSeek** | `deepseek-flash` | Default fallback model (also usable as primary) |
+| **OpenAI-Compatible** | Quick presets (`OpenAI`, `Groq`, `OpenRouter`, `Ollama (Local)`) | Any Chat Completions vision endpoint, including zero-key local Ollama / LM Studio |
 
 You can also type any compatible custom model ID directly into the **Main** or **Fallback** model combo box in **Settings → AI & Routing**.
 
@@ -104,6 +107,9 @@ You can also type any compatible custom model ID directly into the **Main** or *
 | Capture screen region | `Ctrl + Alt + C` | Global hotkey; works across monitors (customizable) |
 | Dismiss active overlay | `Ctrl + Alt + X` | Global hotkey (customizable) |
 | Quick dismiss while active | `Esc` | Intercepted only while selection/overlay is active; untouched when idle |
+| Copy answer (active overlay) | `Ctrl + Alt + Y` | Temporary hotkey active only while an answer overlay is shown |
+| Toggle explanation (active overlay) | `Ctrl + Alt + E` | Temporary hotkey active only while an answer overlay is shown |
+| Pin / unpin position (active overlay) | `Ctrl + Alt + P` | Temporary hotkey active only while an answer overlay is shown |
 | Cancel active drag capture | Right-click or `Esc` | Exits selection mode without sending an image |
 | Open Dashboard / Settings / Check Updates | Tray icon menu | Right-click the CheatSheet icon in the Windows system tray |
 
@@ -131,7 +137,7 @@ Updates work **out of the box with zero configuration** on the public `BitMantis
   - `history.json` — Text-only history of your past 20 answers & explanations (no images)
   - `app.log` — Rotating application log (1 MB cap)
   - `error.log` — Fallback log written only on unhandled crashes
-- **AI provider data policy note:** Images you capture are sent directly to Google (Gemini) or DeepSeek using your own API key. Check your provider's terms — free-tier API plans (such as Google AI Studio's free tier) may review or use submitted data under their respective policies. Avoid capturing passwords, private tokens, or confidential documents.
+- **AI provider data policy note:** Images you capture are sent directly to your configured provider (Google Gemini, DeepSeek, or an OpenAI-Compatible endpoint you choose) using your own API key — or stay on your machine when pointing at a local Ollama / LM Studio endpoint. Check your provider's terms — free-tier API plans may review or use submitted data under their respective policies. Avoid capturing passwords, private tokens, or confidential documents.
 
 ---
 

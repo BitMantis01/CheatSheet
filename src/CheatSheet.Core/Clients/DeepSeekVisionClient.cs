@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -13,13 +14,9 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
     private const string ChatCompletionsEndpointUrl = "https://api.deepseek.com/chat/completions";
     private const int DefaultMaxTokens = 8192;
     private const int HighThinkingMaxTokens = 16384;
-    private const string SolvePrompt =
-        "Solve the question shown in this image and respond in JSON with finalAnswer and explanation.";
-    private const string SystemInstruction =
-        "You are a concise, accurate tutor and problem solver. Carefully read the question shown in the image and solve it accurately. " +
-        "Respond with a valid JSON object matching this format: {\"finalAnswer\": \"...\", \"explanation\": \"...\"}. " +
-        "Put only the direct final answer in finalAnswer and a brief, clear step-by-step walkthrough in explanation. " +
-        "Use clean Unicode math symbols (×, ÷, ², √, →, ≠, ≤, ≥, π) and never use raw LaTeX backslashes or markdown formatting.";
+    private const int PingMaxTokens = 64;
+    private const string ConnectionPingPrompt =
+        "Reply with JSON: {\"finalAnswer\":\"OK\",\"explanation\":\"Connected.\"}";
 
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(45);
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -71,12 +68,13 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
     public async Task<SolverResult> SolveAsync(
         byte[] pngImageBytes,
         string modelName,
-        ThinkingLevel thinkingLevel,
+        AppSettings settings,
         string apiKey,
         CancellationToken cancellationToken = default,
         IProgress<string>? activeModelProgress = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(settings);
 
         string resolvedModel = ResolveModelName(modelName);
 
@@ -97,18 +95,19 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
         }
 
         string trimmedApiKey = apiKey.Trim();
-        int maxTokens = ResolveMaxTokens(thinkingLevel);
+        int maxTokens = ResolveMaxTokens(settings.ThinkingLevel);
         activeModelProgress?.Report(resolvedModel);
 
         ChatAttemptConfig primaryConfig = new(
             Thinking: EnabledThinking,
-            ReasoningEffort: VisionClientHelper.FormatThinkingLevel(thinkingLevel),
+            ReasoningEffort: VisionClientHelper.FormatThinkingLevel(settings.ThinkingLevel),
             ResponseFormat: JsonObjectResponseFormat,
             MaxTokens: maxTokens);
 
         VisionClientHelper.HttpCallOutcome primaryOutcome = await SendAttemptAsync(
             pngImageBytes,
             resolvedModel,
+            settings,
             trimmedApiKey,
             primaryConfig,
             cancellationToken).ConfigureAwait(false);
@@ -118,7 +117,8 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
             return primaryOutcome.FailureResult!;
         }
 
-        ChoiceInspection primaryChoice = InspectChatCompletionsResponse(primaryOutcome.ResponseBody);
+        ChatCompletionsResponseInspector.ChoiceInspection primaryChoice =
+            ChatCompletionsResponseInspector.Inspect(primaryOutcome.ResponseBody);
         if (primaryChoice.EnvelopeFailure is not null)
         {
             return primaryChoice.EnvelopeFailure with { ModelUsed = resolvedModel };
@@ -140,6 +140,7 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
         VisionClientHelper.HttpCallOutcome fallbackOutcome = await SendAttemptAsync(
             pngImageBytes,
             resolvedModel,
+            settings,
             trimmedApiKey,
             directFallbackConfig,
             cancellationToken).ConfigureAwait(false);
@@ -149,7 +150,8 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
             return fallbackOutcome.FailureResult!;
         }
 
-        ChoiceInspection fallbackChoice = InspectChatCompletionsResponse(fallbackOutcome.ResponseBody);
+        ChatCompletionsResponseInspector.ChoiceInspection fallbackChoice =
+            ChatCompletionsResponseInspector.Inspect(fallbackOutcome.ResponseBody);
         if (fallbackChoice.EnvelopeFailure is not null)
         {
             return fallbackChoice.EnvelopeFailure with { ModelUsed = resolvedModel };
@@ -164,6 +166,52 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
         }
 
         return SolverAnswerParser.ParseFlexibleAnswerText(fallbackChoice.Content) with { ModelUsed = resolvedModel };
+    }
+
+    public async Task<ConnectionTestResult> TestConnectionAsync(
+        string modelName,
+        AppSettings settings,
+        string apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        string resolvedModel = ResolveModelName(modelName);
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            return ConnectionTestResult.Failure(
+                resolvedModel,
+                0,
+                "DeepSeek API key is missing. Enter your API key to test the connection.");
+        }
+
+        using HttpRequestMessage request = CreatePingRequest(resolvedModel, apiKey.Trim());
+        Stopwatch stopwatch = Stopwatch.StartNew();
+
+        VisionClientHelper.HttpCallOutcome outcome = await VisionClientHelper.SendAsync(
+            _httpClient,
+            request,
+            "DeepSeek",
+            resolvedModel,
+            cancellationToken,
+            _requestTimeout).ConfigureAwait(false);
+
+        stopwatch.Stop();
+
+        if (!outcome.IsSuccess)
+        {
+            return ConnectionTestResult.Failure(
+                resolvedModel,
+                stopwatch.ElapsedMilliseconds,
+                outcome.FailureResult!.ErrorMessage);
+        }
+
+        return ConnectionTestResult.Success(
+            resolvedModel,
+            stopwatch.ElapsedMilliseconds,
+            $"Connected to {resolvedModel} in {stopwatch.ElapsedMilliseconds} ms.");
     }
 
     internal static string ResolveModelName(string? modelName) =>
@@ -190,11 +238,12 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
     private async Task<VisionClientHelper.HttpCallOutcome> SendAttemptAsync(
         byte[] pngImageBytes,
         string modelName,
+        AppSettings settings,
         string apiKey,
         ChatAttemptConfig config,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = CreateChatCompletionsRequest(pngImageBytes, modelName, apiKey, config);
+        using HttpRequestMessage request = CreateChatCompletionsRequest(pngImageBytes, modelName, settings, apiKey, config);
         return await VisionClientHelper.SendAsync(
             _httpClient,
             request,
@@ -207,6 +256,7 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
     private static HttpRequestMessage CreateChatCompletionsRequest(
         byte[] pngImageBytes,
         string modelName,
+        AppSettings settings,
         string apiKey,
         ChatAttemptConfig config)
     {
@@ -214,12 +264,14 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
             Model: modelName,
             Messages:
             [
-                new ChatMessagePayload(Role: "system", Content: SystemInstruction),
+                new ChatMessagePayload(
+                    Role: "system",
+                    Content: PromptInstructionBuilder.BuildOpenAiJsonSystemInstruction(settings)),
                 new ChatMessagePayload(
                     Role: "user",
                     Content: new UserContentPartPayload[]
                     {
-                        UserContentPartPayload.FromText(SolvePrompt),
+                        UserContentPartPayload.FromText(PromptInstructionBuilder.BuildUserPrompt(settings)),
                         UserContentPartPayload.FromPngImage(Convert.ToBase64String(pngImageBytes))
                     })
             ],
@@ -229,6 +281,28 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
             MaxTokens: config.MaxTokens,
             Stream: false);
 
+        return CreateJsonPostRequest(payload, apiKey);
+    }
+
+    private static HttpRequestMessage CreatePingRequest(string modelName, string apiKey)
+    {
+        ChatCompletionsRequestPayload payload = new(
+            Model: modelName,
+            Messages:
+            [
+                new ChatMessagePayload(Role: "user", Content: ConnectionPingPrompt)
+            ],
+            ResponseFormat: null,
+            Thinking: DisabledThinking,
+            ReasoningEffort: null,
+            MaxTokens: PingMaxTokens,
+            Stream: false);
+
+        return CreateJsonPostRequest(payload, apiKey);
+    }
+
+    private static HttpRequestMessage CreateJsonPostRequest(ChatCompletionsRequestPayload payload, string apiKey)
+    {
         string jsonBody = JsonSerializer.Serialize(payload, SerializerOptions);
 
         HttpRequestMessage request = new(HttpMethod.Post, ChatCompletionsEndpointUrl)
@@ -240,81 +314,9 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
         return request;
     }
 
-    private static ChoiceInspection InspectChatCompletionsResponse(string rawResponseJson)
-    {
-        if (string.IsNullOrWhiteSpace(rawResponseJson))
-        {
-            return ChoiceInspection.Invalid(SolverResult.Failure(
-                SolverErrorKind.InvalidResponse,
-                "The AI service returned an empty response."));
-        }
-
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(rawResponseJson);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return ChoiceInspection.Invalid(SolverResult.Failure(
-                    SolverErrorKind.InvalidResponse,
-                    "The AI service returned an unexpected JSON structure."));
-            }
-
-            return ExtractFirstChoice(document.RootElement);
-        }
-        catch (JsonException)
-        {
-            return ChoiceInspection.Invalid(SolverResult.Failure(
-                SolverErrorKind.InvalidResponse,
-                "The AI service returned malformed JSON."));
-        }
-    }
-
-    private static ChoiceInspection ExtractFirstChoice(JsonElement root)
-    {
-        if (!root.TryGetProperty("choices", out JsonElement choicesElement) ||
-            choicesElement.ValueKind != JsonValueKind.Array ||
-            choicesElement.GetArrayLength() == 0)
-        {
-            return ChoiceInspection.Invalid(SolverResult.Failure(
-                SolverErrorKind.InvalidResponse,
-                "The AI response did not contain any answer text."));
-        }
-
-        JsonElement firstChoice = choicesElement[0];
-        if (firstChoice.ValueKind != JsonValueKind.Object ||
-            !firstChoice.TryGetProperty("message", out JsonElement messageElement) ||
-            messageElement.ValueKind != JsonValueKind.Object)
-        {
-            return ChoiceInspection.Invalid(SolverResult.Failure(
-                SolverErrorKind.InvalidResponse,
-                "The AI response did not contain any answer text."));
-        }
-
-        string? content = messageElement.TryGetProperty("content", out JsonElement contentElement) &&
-                          contentElement.ValueKind == JsonValueKind.String
-            ? contentElement.GetString()
-            : null;
-
-        string? finishReason = firstChoice.TryGetProperty("finish_reason", out JsonElement finishReasonElement) &&
-                               finishReasonElement.ValueKind == JsonValueKind.String
-            ? finishReasonElement.GetString()
-            : null;
-
-        bool hasReasoningContent =
-            messageElement.TryGetProperty("reasoning_content", out JsonElement reasoningElement) &&
-            reasoningElement.ValueKind == JsonValueKind.String &&
-            !string.IsNullOrWhiteSpace(reasoningElement.GetString());
-
-        return new ChoiceInspection(
-            EnvelopeFailure: null,
-            Content: content,
-            FinishReason: finishReason,
-            HasReasoningContent: hasReasoningContent);
-    }
-
     private static string BuildEmptyContentDiagnosticMessage(
-        ChoiceInspection primaryChoice,
-        ChoiceInspection fallbackChoice)
+        ChatCompletionsResponseInspector.ChoiceInspection primaryChoice,
+        ChatCompletionsResponseInspector.ChoiceInspection fallbackChoice)
     {
         string retryReason = FormatFinishReason(fallbackChoice.FinishReason);
         string retryReasoning = FormatReasoningPresence(fallbackChoice.HasReasoningContent);
@@ -337,16 +339,6 @@ public sealed class DeepSeekVisionClient : IProviderVisionClient, IDisposable
         string? ReasoningEffort,
         ResponseFormatPayload? ResponseFormat,
         int MaxTokens);
-
-    private readonly record struct ChoiceInspection(
-        SolverResult? EnvelopeFailure,
-        string? Content,
-        string? FinishReason,
-        bool HasReasoningContent)
-    {
-        public static ChoiceInspection Invalid(SolverResult failure) =>
-            new(failure, null, null, false);
-    }
 
     private sealed record ChatCompletionsRequestPayload(
         [property: JsonPropertyName("model")] string Model,

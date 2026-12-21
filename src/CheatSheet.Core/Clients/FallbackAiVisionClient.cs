@@ -10,21 +10,25 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
 
     private readonly IProviderVisionClient _geminiClient;
     private readonly IProviderVisionClient _deepSeekClient;
+    private readonly IProviderVisionClient _openAiCompatibleClient;
     private readonly ISecretProtector _secretProtector;
     private readonly IAppLogger? _logger;
 
     public FallbackAiVisionClient(
         IProviderVisionClient geminiClient,
         IProviderVisionClient deepSeekClient,
+        IProviderVisionClient openAiCompatibleClient,
         ISecretProtector secretProtector,
         IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(geminiClient);
         ArgumentNullException.ThrowIfNull(deepSeekClient);
+        ArgumentNullException.ThrowIfNull(openAiCompatibleClient);
         ArgumentNullException.ThrowIfNull(secretProtector);
 
         _geminiClient = geminiClient;
         _deepSeekClient = deepSeekClient;
+        _openAiCompatibleClient = openAiCompatibleClient;
         _secretProtector = secretProtector;
         _logger = logger;
     }
@@ -42,13 +46,13 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
         string primaryModel = settings.ResolvePrimaryModelName();
 
         SolverResult? primaryResult = null;
-        if (!string.IsNullOrWhiteSpace(apiKey))
+        if (IsProviderReady(primaryProvider, apiKey, settings))
         {
             primaryResult = await ExecutePrimaryAsync(
                 pngImageBytes,
                 primaryProvider,
                 primaryModel,
-                settings.ThinkingLevel,
+                settings,
                 apiKey,
                 cancellationToken,
                 activeModelProgress).ConfigureAwait(false);
@@ -98,11 +102,24 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
             primaryModel);
     }
 
+    public Task<ConnectionTestResult> TestConnectionAsync(
+        AiProvider provider,
+        string modelName,
+        AppSettings settings,
+        string apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        IProviderVisionClient client = ResolveClient(provider);
+        return client.TestConnectionAsync(modelName, settings, apiKey, cancellationToken);
+    }
+
     private async Task<SolverResult> ExecutePrimaryAsync(
         byte[] pngImageBytes,
         AiProvider primaryProvider,
         string primaryModel,
-        ThinkingLevel thinkingLevel,
+        AppSettings settings,
         string apiKey,
         CancellationToken cancellationToken,
         IProgress<string>? activeModelProgress)
@@ -111,7 +128,7 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
 
         IProviderVisionClient primaryClient = ResolveClient(primaryProvider);
         SolverResult result = await primaryClient
-            .SolveAsync(pngImageBytes, primaryModel, thinkingLevel, apiKey, cancellationToken, activeModelProgress)
+            .SolveAsync(pngImageBytes, primaryModel, settings, apiKey, cancellationToken, activeModelProgress)
             .ConfigureAwait(false);
 
         if (result.IsSuccess)
@@ -143,7 +160,7 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
 
         IProviderVisionClient fallbackClient = ResolveClient(fallbackProvider);
         SolverResult result = await fallbackClient
-            .SolveAsync(pngImageBytes, fallbackModel, settings.ThinkingLevel, fallbackApiKey, cancellationToken, activeModelProgress)
+            .SolveAsync(pngImageBytes, fallbackModel, settings, fallbackApiKey, cancellationToken, activeModelProgress)
             .ConfigureAwait(false);
 
         LogFallbackOutcome(fallbackProvider, fallbackModel, result);
@@ -179,7 +196,7 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
         // Pass null for activeModelProgress so the inner client does not overwrite the "(fallback)" suffix.
         IProviderVisionClient fallbackClient = ResolveClient(fallbackProvider);
         SolverResult fallbackResult = await fallbackClient
-            .SolveAsync(pngImageBytes, fallbackModel, settings.ThinkingLevel, fallbackApiKey, cancellationToken, activeModelProgress: null)
+            .SolveAsync(pngImageBytes, fallbackModel, settings, fallbackApiKey, cancellationToken, activeModelProgress: null)
             .ConfigureAwait(false);
 
         LogFallbackOutcome(fallbackProvider, fallbackModel, fallbackResult);
@@ -230,14 +247,19 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
         }
 
         fallbackApiKey = _secretProtector.UnprotectOrEmpty(settings.GetEncryptedApiKey(settings.FallbackProvider));
-        return !string.IsNullOrWhiteSpace(fallbackApiKey);
+        return IsProviderReady(settings.FallbackProvider, fallbackApiKey, settings);
     }
+
+    private static bool IsProviderReady(AiProvider provider, string apiKey, AppSettings settings) =>
+        !string.IsNullOrWhiteSpace(apiKey) ||
+        (provider == AiProvider.OpenAiCompatible && AppSettings.IsLocalEndpoint(settings.OpenAiCompatibleBaseUrl));
 
     private IProviderVisionClient ResolveClient(AiProvider provider) =>
         provider switch
         {
             AiProvider.Gemini => _geminiClient,
             AiProvider.DeepSeek => _deepSeekClient,
+            AiProvider.OpenAiCompatible => _openAiCompatibleClient,
             _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unsupported AI provider.")
         };
 
@@ -246,6 +268,7 @@ public sealed class FallbackAiVisionClient : IAiVisionClient
         {
             AiProvider.Gemini => "Gemini",
             AiProvider.DeepSeek => "DeepSeek",
+            AiProvider.OpenAiCompatible => "OpenAI-Compatible",
             _ => provider.ToString()
         };
 }

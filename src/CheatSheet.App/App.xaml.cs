@@ -22,7 +22,7 @@ namespace CheatSheet.App;
 public partial class App : WpfApplication
 {
     private const string SingleInstanceMutexName = "CheatSheet_SingleInstance_Mutex";
-    private const string DefaultAppVersion = "1.0.0";
+    private const string DefaultAppVersion = "1.0.2";
     private static readonly TimeSpan BackgroundUpdateCheckDelay = TimeSpan.FromSeconds(5);
 
     private Mutex? _singleInstanceMutex;
@@ -41,9 +41,6 @@ public partial class App : WpfApplication
     private SessionController? _sessionController;
     private MainWindow? _mainWindow;
     private TrayIconHost? _trayIconHost;
-    private SettingsWindow? _settingsWindow;
-    private UpdateDialog? _updateDialog;
-    private UpdateCheckResult? _latestBackgroundUpdateResult;
     private CancellationTokenSource? _backgroundUpdateCts;
 
     protected override void OnStartup(WpfStartupEventArgs e)
@@ -72,7 +69,7 @@ public partial class App : WpfApplication
             if (!startMinimized)
             {
                 ShowDashboardWindow();
-                OpenSettingsIfApiKeyMissing();
+                ShowFirstRunSetupIfApiKeyMissing();
             }
             else
             {
@@ -150,15 +147,19 @@ public partial class App : WpfApplication
             _historyStore,
             _logger,
             _logger.LogDirectoryPath,
-            OpenSettingsWindow,
+            _secretProtector,
+            _overlayPresenter,
+            _startupRegistrationService,
+            _updateService,
+            _updateInstaller,
+            HandleSettingsSaved,
             _currentVersion);
-        _mainWindow.CheckForUpdatesRequested += OnCheckForUpdatesRequested;
 
         _trayIconHost = new TrayIconHost(_sessionController.CurrentSettings.CaptureHotkey);
         _trayIconHost.DashboardRequested += OnTrayDashboardRequested;
         _trayIconHost.CaptureClicked += OnTrayCaptureClicked;
         _trayIconHost.SettingsClicked += OnTraySettingsClicked;
-        _trayIconHost.CheckForUpdatesRequested += OnCheckForUpdatesRequested;
+        _trayIconHost.CheckForUpdatesRequested += OnTrayCheckForUpdatesRequested;
         _trayIconHost.ExitClicked += OnTrayExitClicked;
     }
 
@@ -177,9 +178,9 @@ public partial class App : WpfApplication
         BringWindowToFront(_mainWindow);
     }
 
-    private void OpenSettingsIfApiKeyMissing()
+    private void ShowFirstRunSetupIfApiKeyMissing()
     {
-        if (_sessionController is null || _secretProtector is null)
+        if (_sessionController is null || _secretProtector is null || _mainWindow is null)
         {
             return;
         }
@@ -192,7 +193,7 @@ public partial class App : WpfApplication
 
         if (!hasPrimaryKey && !hasEnabledFallbackKey)
         {
-            OpenSettingsWindow();
+            _mainWindow.ShowFirstRunSetupNotice();
         }
     }
 
@@ -202,81 +203,30 @@ public partial class App : WpfApplication
     private void OnTrayCaptureClicked(object? sender, EventArgs e) =>
         _sessionController?.TriggerCapture();
 
-    private void OnTraySettingsClicked(object? sender, EventArgs e) =>
-        OpenSettingsWindow();
+    private void OnTraySettingsClicked(object? sender, EventArgs e)
+    {
+        if (_mainWindow is null)
+        {
+            return;
+        }
 
-    private void OnCheckForUpdatesRequested(object? sender, EventArgs e) =>
-        OpenUpdateDialog();
+        _mainWindow.ShowSettingsView();
+        ShowDashboardWindow();
+    }
+
+    private void OnTrayCheckForUpdatesRequested(object? sender, EventArgs e)
+    {
+        if (_mainWindow is null)
+        {
+            return;
+        }
+
+        _mainWindow.ShowUpdatesViewAndCheck();
+        ShowDashboardWindow();
+    }
 
     private void OnTrayExitClicked(object? sender, EventArgs e) =>
         Shutdown();
-
-    private void OpenSettingsWindow()
-    {
-        if (_sessionController is null
-            || _secretProtector is null
-            || _overlayPresenter is null
-            || _startupRegistrationService is null)
-        {
-            return;
-        }
-
-        if (_settingsWindow is not null)
-        {
-            BringWindowToFront(_settingsWindow);
-            return;
-        }
-
-        _sessionController.DismissActiveOverlay();
-
-        _settingsWindow = new SettingsWindow(
-            _sessionController.CurrentSettings,
-            _secretProtector,
-            _overlayPresenter,
-            _startupRegistrationService,
-            HandleSettingsSaved,
-            _logger,
-            _currentVersion,
-            () => OpenUpdateDialog());
-
-        _settingsWindow.Closed += OnSettingsWindowClosed;
-        _settingsWindow.Show();
-        BringWindowToFront(_settingsWindow);
-    }
-
-    private void OpenUpdateDialog(UpdateCheckResult? initialResult = null)
-    {
-        if (_sessionController is null
-            || _updateService is null
-            || _updateInstaller is null
-            || _logger is null)
-        {
-            return;
-        }
-
-        if (_updateDialog is not null)
-        {
-            BringWindowToFront(_updateDialog);
-            return;
-        }
-
-        UpdateCheckResult? effectiveInitialResult = initialResult
-            ?? (_latestBackgroundUpdateResult is { Status: UpdateCheckStatus.UpdateAvailable }
-                ? _latestBackgroundUpdateResult
-                : null);
-
-        _updateDialog = new UpdateDialog(
-            _updateService,
-            _updateInstaller,
-            () => _sessionController.CurrentSettings,
-            OpenSettingsWindow,
-            _logger,
-            effectiveInitialResult);
-
-        _updateDialog.Closed += OnUpdateDialogClosed;
-        _updateDialog.Show();
-        BringWindowToFront(_updateDialog);
-    }
 
     private void StartBackgroundUpdateCheckIfConfigured()
     {
@@ -313,9 +263,13 @@ public partial class App : WpfApplication
                 .CheckForUpdatesAsync(sessionController.CurrentSettings, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (result.Status is UpdateCheckStatus.UpdateAvailable or UpdateCheckStatus.UpToDate)
+            {
+                _mainWindow?.CacheUpdateCheckResult(result);
+            }
+
             if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
-                _latestBackgroundUpdateResult = result;
                 _logger?.LogInfo("Updater", $"Update available: v{result.LatestVersion} (current v{_currentVersion}).");
                 _mainWindow?.HighlightAvailableUpdate(result.LatestVersion);
             }
@@ -421,24 +375,6 @@ public partial class App : WpfApplication
         _trayIconHost?.UpdateCaptureHotkeyLabel(updatedSettings.CaptureHotkey);
     }
 
-    private void OnSettingsWindowClosed(object? sender, EventArgs e)
-    {
-        if (_settingsWindow is not null)
-        {
-            _settingsWindow.Closed -= OnSettingsWindowClosed;
-            _settingsWindow = null;
-        }
-    }
-
-    private void OnUpdateDialogClosed(object? sender, EventArgs e)
-    {
-        if (_updateDialog is not null)
-        {
-            _updateDialog.Closed -= OnUpdateDialogClosed;
-            _updateDialog = null;
-        }
-    }
-
     private void DisposeApplicationResources()
     {
         if (_backgroundUpdateCts is not null)
@@ -455,23 +391,8 @@ public partial class App : WpfApplication
             _backgroundUpdateCts = null;
         }
 
-        if (_updateDialog is not null)
-        {
-            _updateDialog.Closed -= OnUpdateDialogClosed;
-            _updateDialog.Close();
-            _updateDialog = null;
-        }
-
-        if (_settingsWindow is not null)
-        {
-            _settingsWindow.Closed -= OnSettingsWindowClosed;
-            _settingsWindow.Close();
-            _settingsWindow = null;
-        }
-
         if (_mainWindow is not null)
         {
-            _mainWindow.CheckForUpdatesRequested -= OnCheckForUpdatesRequested;
             _mainWindow.AllowRealClose();
             _mainWindow.Close();
             _mainWindow = null;
@@ -482,7 +403,7 @@ public partial class App : WpfApplication
             _trayIconHost.DashboardRequested -= OnTrayDashboardRequested;
             _trayIconHost.CaptureClicked -= OnTrayCaptureClicked;
             _trayIconHost.SettingsClicked -= OnTraySettingsClicked;
-            _trayIconHost.CheckForUpdatesRequested -= OnCheckForUpdatesRequested;
+            _trayIconHost.CheckForUpdatesRequested -= OnTrayCheckForUpdatesRequested;
             _trayIconHost.ExitClicked -= OnTrayExitClicked;
             _trayIconHost.Dispose();
             _trayIconHost = null;

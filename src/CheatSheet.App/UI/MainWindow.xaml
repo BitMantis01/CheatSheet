@@ -1,1084 +1,423 @@
 <Window x:Class="CheatSheet.App.UI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:CheatSheet.App.UI.Views"
         Title="CheatSheet"
         Icon="pack://application:,,,/Assets/CheatSheet.ico"
-        Width="940"
-        Height="640"
-        MinWidth="760"
-        MinHeight="480"
+        Width="1040"
+        Height="680"
+        MinWidth="880"
+        MinHeight="560"
         ResizeMode="CanResize"
+        WindowStyle="SingleBorderWindow"
         WindowStartupLocation="CenterScreen"
-        Background="#0F141C"
-        Foreground="#F8FAFC"
+        Background="{StaticResource BgCanvasBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="38"
+                      ResizeBorderThickness="6"
+                      CornerRadius="0"
+                      GlassFrameThickness="1"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
     <Window.Resources>
-        <!-- Primary Action Button -->
-        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="Background" Value="#0284C7" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="14,7" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Border"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#0369A1" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#075985" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Border" Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Secondary Dark Button -->
-        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
-            <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Foreground" Value="#E2E8F0" />
-            <Setter Property="Background" Value="#1E2635" />
-            <Setter Property="BorderBrush" Value="#2F3B4E" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="13,7" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Border"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#273244" />
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#3E4E68" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#1A2230" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Border" Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Danger Ghost Button -->
-        <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
-            <Setter Property="Foreground" Value="#FCA5A5" />
-            <Setter Property="Background" Value="#24161B" />
-            <Setter Property="BorderBrush" Value="#4C2229" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Border"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#3B1A20" />
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#7F1D1D" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#2C1318" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Border" Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Dark Search Input -->
-        <Style x:Key="DarkTextBoxStyle" TargetType="TextBox">
-            <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="Foreground" Value="#F8FAFC" />
-            <Setter Property="CaretBrush" Value="#38BDF8" />
-            <Setter Property="SelectionBrush" Value="#0284C7" />
-            <Setter Property="Background" Value="#141923" />
-            <Setter Property="BorderBrush" Value="#2A3444" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Border"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          Margin="0"
-                                          VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#38BDF8" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Dark Read-Only Selectable TextBox -->
-        <Style x:Key="SelectableReadOnlyTextBoxStyle" TargetType="TextBox">
-            <Setter Property="IsReadOnly" Value="True" />
-            <Setter Property="IsReadOnlyCaretVisible" Value="False" />
-            <Setter Property="BorderThickness" Value="0" />
+        <Style x:Key="CaptionButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="34" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#F8FAFC" />
-            <Setter Property="SelectionBrush" Value="#0284C7" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
-        </Style>
-
-        <!-- Dark ComboBox -->
-        <Style x:Key="DarkComboBoxStyle" TargetType="ComboBox">
-            <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="Foreground" Value="#F8FAFC" />
-            <Setter Property="Background" Value="#141923" />
-            <Setter Property="BorderBrush" Value="#2A3444" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton x:Name="ToggleButton"
-                                          Focusable="False"
-                                          IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                          ClickMode="Press">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="Border"
-                                                Background="#141923"
-                                                BorderBrush="#2A3444"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Padding="10,6">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="18" />
-                                                </Grid.ColumnDefinitions>
-                                                <Path Grid.Column="1"
-                                                      Data="M 0 0 L 4 4 L 8 0 Z"
-                                                      Fill="#94A3B8"
-                                                      HorizontalAlignment="Right"
-                                                      VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Border" Property="BorderBrush" Value="#3E4E68" />
-                                            </Trigger>
-                                            <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="Border" Property="BorderBrush" Value="#38BDF8" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-                            <ContentPresenter x:Name="ContentSite"
-                                              IsHitTestVisible="False"
-                                              Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              Margin="10,0,26,0"
-                                              VerticalAlignment="Center"
-                                              HorizontalAlignment="Left" />
-                            <Popup x:Name="Popup"
-                                   Placement="Bottom"
-                                   IsOpen="{TemplateBinding IsDropDownOpen}"
-                                   AllowsTransparency="True"
-                                   Focusable="False"
-                                   PopupAnimation="Fade">
-                                <Border Background="#181E29"
-                                        BorderBrush="#2F3B4E"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Margin="0,3,0,0"
-                                        MinWidth="{TemplateBinding ActualWidth}"
-                                        Padding="4">
-                                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
-                                        <StackPanel IsItemsHost="True" />
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem">
-                        <Setter Property="Foreground" Value="#E2E8F0" />
-                        <Setter Property="Background" Value="Transparent" />
-                        <Setter Property="Padding" Value="8,6" />
-                        <Setter Property="Cursor" Value="Hand" />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ComboBoxItem">
-                                    <Border x:Name="ItemBorder"
-                                            Background="{TemplateBinding Background}"
-                                            CornerRadius="4"
-                                            Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter />
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsHighlighted" Value="True">
-                                            <Setter TargetName="ItemBorder" Property="Background" Value="#253247" />
-                                            <Setter Property="Foreground" Value="#FFFFFF" />
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="ItemBorder" Property="Background" Value="#1E3A5F" />
-                                            <Setter Property="Foreground" Value="#38BDF8" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Dark Navigation TabControl & TabItem -->
-        <Style x:Key="DashboardTabItemStyle" TargetType="TabItem">
-            <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#94A3B8" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="TabBorder"
-                                Background="Transparent"
-                                BorderBrush="Transparent"
-                                BorderThickness="0,0,0,2"
-                                Padding="14,10,14,9">
-                            <ContentPresenter ContentSource="Header"
-                                              HorizontalAlignment="Center"
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center" />
                         </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#38BDF8" />
-                                <Setter Property="Foreground" Value="#F8FAFC" />
-                            </Trigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsMouseOver" Value="True" />
-                                    <Condition Property="IsSelected" Value="False" />
-                                </MultiTrigger.Conditions>
-                                <Setter Property="Foreground" Value="#CBD5E1" />
-                            </MultiTrigger>
-                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1D2430" />
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#263040" />
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
-        <!-- History Card ItemContainerStyle -->
-        <Style x:Key="HistoryListItemStyle" TargetType="ListBoxItem">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Margin" Value="0,0,0,6" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="CardBorder"
-                                Background="#141923"
-                                BorderBrush="#232C3B"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="11,9">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="CardBorder" Property="Background" Value="#1B2332" />
-                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="#334155" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="CardBorder" Property="Background" Value="#1B293E" />
-                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="#38BDF8" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Log Row ItemContainerStyle -->
-        <Style x:Key="LogListItemStyle" TargetType="ListBoxItem">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="RowBorder"
-                                Background="Transparent"
-                                BorderBrush="#1C2330"
-                                BorderThickness="0,0,0,1"
-                                Padding="10,6">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RowBorder" Property="Background" Value="#19212E" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="RowBorder" Property="Background" Value="#1D2A3F" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Metadata Chip Label -->
-        <Style x:Key="MetaLabelStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="Foreground" Value="#64748B" />
-        </Style>
-
-        <Style x:Key="MetaValueStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Segoe UI" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#E2E8F0" />
+        <Style x:Key="CaptionCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource CaptionButtonStyle}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#DC2626" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#B91C1C" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="RootLayoutGrid" Background="{StaticResource BgCanvasBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="212" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <!-- Top Header Bar -->
-        <Border Grid.Row="0"
-                Background="#141820"
-                BorderBrush="#232C3B"
-                BorderThickness="0,0,0,1"
-                Padding="20,14">
+        <!-- Left Navigation Rail -->
+        <Border Grid.Column="0"
+                Background="{StaticResource BgRailBrush}"
+                BorderBrush="{StaticResource BorderRailBrush}"
+                BorderThickness="0,0,1,0">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                <!-- App Title & Active Status Pills -->
-                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <Image Source="pack://application:,,,/Assets/CheatSheet.png"
-                               Width="26"
-                               Height="26"
-                               RenderOptions.BitmapScalingMode="HighQuality"
-                               VerticalAlignment="Center"
-                               Margin="0,0,9,0" />
+                <!-- Brand Row -->
+                <StackPanel Grid.Row="0"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="16,18,16,16">
+                    <Image Source="pack://application:,,,/Assets/CheatSheet.png"
+                           Width="26"
+                           Height="26"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="CheatSheet"
-                                   FontFamily="Segoe UI"
-                                   FontSize="18"
-                                   FontWeight="Bold"
-                                   Foreground="#F8FAFC"
+                                   FontFamily="{StaticResource UiFontFamily}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
-                        <Border Background="#182130"
-                                BorderBrush="#29364B"
-                                BorderThickness="1"
-                                CornerRadius="5"
-                                Padding="7,2"
-                                Margin="10,0,0,0"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="VersionBadgeText"
-                                       Text="v1.0.0"
-                                       FontFamily="Consolas"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"
-                                       Foreground="#94A3B8" />
-                        </Border>
-                        <Border Background="#1B2433"
-                                BorderBrush="#2A374C"
-                                BorderThickness="1"
-                                CornerRadius="5"
-                                Padding="8,2"
-                                Margin="8,0,0,0"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="ShortcutBadgeText"
-                                       Text="Ctrl + Alt + C"
-                                       FontFamily="Consolas"
-                                       FontSize="11.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="#38BDF8" />
-                        </Border>
+                        <TextBlock x:Name="VersionLabelText"
+                                   Text="v1.0.2"
+                                   FontFamily="{StaticResource UiFontFamily}"
+                                   FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="6,2,0,0" />
                     </StackPanel>
-
-                    <WrapPanel Orientation="Horizontal">
-                        <!-- Main Model Pill -->
-                        <Border Background="#182130"
-                                BorderBrush="#29364B"
-                                BorderThickness="1"
-                                CornerRadius="12"
-                                Padding="10,4"
-                                Margin="0,0,8,4">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="7"
-                                         Height="7"
-                                         Fill="#38BDF8"
-                                         Margin="0,0,7,0"
-                                         VerticalAlignment="Center" />
-                                <TextBlock x:Name="PrimaryModelPillText"
-                                           Text="Main: Gemini / gemini-4-hydrogen"
-                                           FontFamily="Segoe UI"
-                                           FontSize="11.5"
-                                           FontWeight="Medium"
-                                           Foreground="#E2E8F0" />
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Fallback Model Pill -->
-                        <Border x:Name="FallbackPillBorder"
-                                Background="#182130"
-                                BorderBrush="#29364B"
-                                BorderThickness="1"
-                                CornerRadius="12"
-                                Padding="10,4"
-                                Margin="0,0,8,4">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse x:Name="FallbackPillDot"
-                                         Width="7"
-                                         Height="7"
-                                         Fill="#64748B"
-                                         Margin="0,0,7,0"
-                                         VerticalAlignment="Center" />
-                                <TextBlock x:Name="FallbackModelPillText"
-                                           Text="Fallback: Off"
-                                           FontFamily="Segoe UI"
-                                           FontSize="11.5"
-                                           FontWeight="Medium"
-                                           Foreground="#94A3B8" />
-                            </StackPanel>
-                        </Border>
-                    </WrapPanel>
                 </StackPanel>
 
-                <!-- Action Buttons -->
-                <StackPanel Grid.Column="1"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center">
-                    <Button Content="Capture Now"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Margin="0,0,8,0"
-                            Click="OnCaptureNowClicked" />
-                    <Button x:Name="CheckForUpdatesButton"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Margin="0,0,8,0"
-                            Click="OnCheckForUpdatesClicked">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse x:Name="UpdateAvailableDot"
-                                     Width="7"
-                                     Height="7"
-                                     Fill="#38BDF8"
-                                     Margin="0,0,7,0"
+                <!-- Primary Capture Button -->
+                <Button x:Name="CaptureButton"
+                        Grid.Row="1"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="12,8"
+                        Margin="12,0,12,16"
+                        Click="OnCaptureClicked">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Path Grid.Column="0"
+                              Data="M 1 4 V 1 H 4 M 10 1 H 13 V 4 M 13 10 V 13 H 10 M 4 13 H 1 V 10"
+                              Stroke="{StaticResource TextOnAccentBrush}"
+                              StrokeThickness="1.6"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round"
+                              Width="14"
+                              Height="14"
+                              Stretch="None"
+                              VerticalAlignment="Center"
+                              Margin="0,0,8,0" />
+                        <TextBlock Grid.Column="1"
+                                   Text="Capture"
+                                   FontFamily="{StaticResource UiFontFamily}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextOnAccentBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="CaptureHotkeyLabel"
+                                   Grid.Column="2"
+                                   Text="Ctrl+Alt+C"
+                                   FontFamily="{StaticResource MonoFontFamily}"
+                                   FontSize="10"
+                                   Foreground="#0B1117"
+                                   Opacity="0.68"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Button>
+
+                <!-- 4 Flat Navigation Items -->
+                <StackPanel Grid.Row="2" Margin="0,2,0,0">
+                    <!-- History -->
+                    <RadioButton x:Name="HistoryNavRadio"
+                                 GroupName="MainNavigation"
+                                 Style="{StaticResource NavRailRadioStyle}"
+                                 IsChecked="True"
+                                 Checked="OnNavigationChecked">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0"
+                                  Data="M 8 2.5 A 5.5 5.5 0 1 1 2.9 6 M 2.5 2.8 V 6.2 H 5.9 M 8 5.2 V 8.3 L 10.2 9.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                  StrokeThickness="1.4"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="16"
+                                  Height="16"
+                                  Stretch="None"
+                                  VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="History"
+                                       VerticalAlignment="Center"
+                                       Margin="6,0,0,0" />
+                            <TextBlock x:Name="NavHistoryCountText"
+                                       Grid.Column="2"
+                                       Text="0/20"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       FontSize="11"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </RadioButton>
+
+                    <!-- Logs -->
+                    <RadioButton x:Name="LogsNavRadio"
+                                 GroupName="MainNavigation"
+                                 Style="{StaticResource NavRailRadioStyle}"
+                                 Checked="OnNavigationChecked">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0"
+                                  Data="M 2.5 4.2 L 5.8 7.5 L 2.5 10.8 M 7.5 11.2 H 13.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                  StrokeThickness="1.4"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="16"
+                                  Height="16"
+                                  Stretch="None"
+                                  VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="Logs"
+                                       VerticalAlignment="Center"
+                                       Margin="6,0,0,0" />
+                        </Grid>
+                    </RadioButton>
+
+                    <!-- Settings -->
+                    <RadioButton x:Name="SettingsNavRadio"
+                                 GroupName="MainNavigation"
+                                 Style="{StaticResource NavRailRadioStyle}"
+                                 Checked="OnNavigationChecked">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0"
+                                  Data="M 2.5 4.5 H 7.5 M 10.5 4.5 H 13.5 M 2.5 11.5 H 5.5 M 8.5 11.5 H 13.5 M 9 3 A 1.5 1.5 0 1 1 9 6 A 1.5 1.5 0 1 1 9 3 M 7 10 A 1.5 1.5 0 1 1 7 13 A 1.5 1.5 0 1 1 7 10"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                  StrokeThickness="1.4"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="16"
+                                  Height="16"
+                                  Stretch="None"
+                                  VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="Settings"
+                                       VerticalAlignment="Center"
+                                       Margin="6,0,0,0" />
+                        </Grid>
+                    </RadioButton>
+
+                    <!-- Updates -->
+                    <RadioButton x:Name="UpdatesNavRadio"
+                                 GroupName="MainNavigation"
+                                 Style="{StaticResource NavRailRadioStyle}"
+                                 Checked="OnNavigationChecked">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0"
+                                  Data="M 8 2.5 V 10.2 M 4.8 7.2 L 8 10.4 L 11.2 7.2 M 3 13 H 13"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                  StrokeThickness="1.4"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="16"
+                                  Height="16"
+                                  Stretch="None"
+                                  VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="Updates"
+                                       VerticalAlignment="Center"
+                                       Margin="6,0,0,0" />
+                            <Ellipse x:Name="UpdatesAvailableDot"
+                                     Grid.Column="2"
+                                     Width="6.5"
+                                     Height="6.5"
+                                     Fill="{StaticResource AccentBrush}"
                                      VerticalAlignment="Center"
                                      Visibility="Collapsed" />
-                            <TextBlock x:Name="CheckForUpdatesButtonText"
-                                       Text="Check for Updates"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Content="Settings"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="OnSettingsClicked" />
+                        </Grid>
+                    </RadioButton>
                 </StackPanel>
+
+                <!-- Bottom Compact Model Status Block (clickable -> Settings -> AI & Routing) -->
+                <Button x:Name="ModelStatusButton"
+                        Grid.Row="3"
+                        Cursor="Hand"
+                        FocusVisualStyle="{x:Null}"
+                        Click="OnModelStatusClicked"
+                        ToolTip="Click to configure AI &amp; Routing">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="FooterBorder"
+                                    Background="Transparent"
+                                    BorderBrush="{StaticResource BorderDividerBrush}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="16,12">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Grid.Column="0"
+                                                 Width="6"
+                                                 Height="6"
+                                                 Fill="{StaticResource AccentBrush}"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,8,0" />
+                                        <TextBlock x:Name="RailMainModelText"
+                                                   Grid.Column="1"
+                                                   Text="gemini-4-hydrogen"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   FontSize="11"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse x:Name="RailFallbackDot"
+                                                 Grid.Column="0"
+                                                 Width="6"
+                                                 Height="6"
+                                                 Fill="{StaticResource TextMutedBrush}"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,8,0" />
+                                        <TextBlock x:Name="RailFallbackModelText"
+                                                   Grid.Column="1"
+                                                   Text="Fallback off"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   FontSize="10.5"
+                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="FooterBorder" Property="Background" Value="#171D27" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
             </Grid>
         </Border>
 
-        <!-- Main Navigation Tabs -->
-        <TabControl x:Name="MainTabControl"
-                    Grid.Row="1"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Padding="0">
-            <TabControl.Template>
-                <ControlTemplate TargetType="TabControl">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <Border Grid.Row="0"
-                                Background="#121720"
-                                BorderBrush="#232C3B"
-                                BorderThickness="0,0,0,1"
-                                Padding="16,0">
-                            <TabPanel IsItemsHost="True" />
-                        </Border>
-                        <ContentPresenter Grid.Row="1"
-                                          ContentSource="SelectedContent"
-                                          Margin="16,14,16,16" />
-                    </Grid>
-                </ControlTemplate>
-            </TabControl.Template>
+        <!-- Right Workspace (Seamless Title Strip + 4 Focused Views) -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-            <!-- Tab 1: History -->
-            <TabItem x:Name="HistoryTabItem"
-                     Header="History (0/20)"
-                     Style="{StaticResource DashboardTabItemStyle}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+            <!-- Custom Window Caption Buttons -->
+            <StackPanel Grid.Row="0"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top">
+                <Button x:Name="MinimizeButton"
+                        Style="{StaticResource CaptionButtonStyle}"
+                        ToolTip="Minimize"
+                        Click="OnMinimizeButtonClicked">
+                    <Path Data="M 0 5.5 H 10"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1"
+                          Width="10"
+                          Height="10"
+                          Stretch="None"
+                          SnapsToDevicePixels="True" />
+                </Button>
+                <Button x:Name="MaximizeButton"
+                        Style="{StaticResource CaptionButtonStyle}"
+                        ToolTip="Maximize"
+                        Click="OnMaximizeRestoreButtonClicked">
+                    <Path x:Name="MaximizeGlyphPath"
+                          Data="M 0.5 0.5 H 9.5 V 9.5 H 0.5 Z"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1"
+                          Width="10"
+                          Height="10"
+                          Stretch="None"
+                          SnapsToDevicePixels="True" />
+                </Button>
+                <Button x:Name="CloseButton"
+                        Style="{StaticResource CaptionCloseButtonStyle}"
+                        ToolTip="Close"
+                        Click="OnCloseButtonClicked">
+                    <Path Data="M 0.5 0.5 L 9.5 9.5 M 9.5 0.5 L 0.5 9.5"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1"
+                          Width="10"
+                          Height="10"
+                          Stretch="None"
+                          SnapsToDevicePixels="True" />
+                </Button>
+            </StackPanel>
 
-                    <!-- History Toolbar -->
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Search Box with Placeholder -->
-                        <Grid Grid.Column="0" Margin="0,0,12,0">
-                            <TextBox x:Name="HistorySearchTextBox"
-                                     Style="{StaticResource DarkTextBoxStyle}"
-                                     TextChanged="OnHistorySearchTextChanged" />
-                            <TextBlock x:Name="HistorySearchPlaceholder"
-                                       Text="Search answers, explanations, models, or errors..."
-                                       FontFamily="Segoe UI"
-                                       FontSize="12.5"
-                                       Foreground="#64748B"
-                                       VerticalAlignment="Center"
-                                       Margin="12,0,10,0"
-                                       IsHitTestVisible="False" />
-                        </Grid>
-
-                        <!-- Count Badge -->
-                        <Border Grid.Column="1"
-                                Background="#141923"
-                                BorderBrush="#232C3B"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="11,6"
-                                Margin="0,0,10,0"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="HistoryCountText"
-                                       Text="0 / 20"
-                                       FontFamily="Segoe UI"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="#94A3B8" />
-                        </Border>
-
-                        <!-- Clear History Button -->
-                        <Button x:Name="ClearHistoryButton"
-                                Grid.Column="2"
-                                Content="Clear History"
-                                Style="{StaticResource DangerButtonStyle}"
-                                Click="OnClearHistoryClicked" />
-                    </Grid>
-
-                    <!-- Master-Detail Split -->
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="320" MinWidth="240" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" MinWidth="320" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Left List Column -->
-                        <Border Grid.Column="0"
-                                Background="#11161F"
-                                BorderBrush="#232C3B"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="8">
-                            <Grid>
-                                <ListBox x:Name="HistoryListBox"
-                                         Background="Transparent"
-                                         BorderThickness="0"
-                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                         ItemContainerStyle="{StaticResource HistoryListItemStyle}"
-                                         SelectionChanged="OnHistorySelectionChanged">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel>
-                                                <Grid Margin="0,0,0,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Ellipse Grid.Column="0"
-                                                             Width="8"
-                                                             Height="8"
-                                                             Fill="{Binding StatusDotBrush}"
-                                                             VerticalAlignment="Top"
-                                                             Margin="0,5,8,0" />
-                                                    <TextBlock Grid.Column="1"
-                                                               Text="{Binding CardSummary}"
-                                                               FontFamily="Segoe UI"
-                                                               FontSize="12.5"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="#F1F5F9"
-                                                               TextWrapping="Wrap"
-                                                               MaxHeight="36"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </Grid>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Grid.Column="0"
-                                                            Background="{Binding ModelBadgeBackground}"
-                                                            CornerRadius="4"
-                                                            Padding="6,2"
-                                                            HorizontalAlignment="Left">
-                                                        <TextBlock Text="{Binding ModelBadgeText}"
-                                                                   FontFamily="Consolas"
-                                                                   FontSize="10.5"
-                                                                   Foreground="{Binding ModelBadgeForeground}"
-                                                                   TextTrimming="CharacterEllipsis" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1"
-                                                                Orientation="Horizontal"
-                                                                VerticalAlignment="Center"
-                                                                Margin="8,0,0,0">
-                                                        <TextBlock Text="{Binding ClockTimestamp}"
-                                                                   FontFamily="Consolas"
-                                                                   FontSize="10.5"
-                                                                   Foreground="#64748B" />
-                                                        <TextBlock Text=" · "
-                                                                   FontSize="10.5"
-                                                                   Foreground="#475569" />
-                                                        <TextBlock Text="{Binding DurationLabel}"
-                                                                   FontFamily="Consolas"
-                                                                   FontSize="10.5"
-                                                                   Foreground="#94A3B8" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
-
-                                <!-- Empty List State -->
-                                <StackPanel x:Name="HistoryListEmptyState"
-                                            VerticalAlignment="Center"
-                                            HorizontalAlignment="Center"
-                                            Margin="20"
-                                            Visibility="Collapsed">
-                                    <TextBlock x:Name="HistoryListEmptyTitle"
-                                               Text="No prompts yet"
-                                               FontFamily="Segoe UI"
-                                               FontSize="14"
-                                               FontWeight="SemiBold"
-                                               Foreground="#CBD5E1"
-                                               HorizontalAlignment="Center"
-                                               Margin="0,0,0,6" />
-                                    <TextBlock x:Name="HistoryListEmptySubtitle"
-                                               Text="Press your capture hotkey or click Capture Now to solve your first region."
-                                               FontFamily="Segoe UI"
-                                               FontSize="12"
-                                               Foreground="#64748B"
-                                               TextWrapping="Wrap"
-                                               TextAlignment="Center" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-
-                        <!-- Right Detail Pane -->
-                        <Border Grid.Column="2"
-                                Background="#141923"
-                                BorderBrush="#232C3B"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="18,16">
-                            <Grid>
-                                <!-- Empty Detail State -->
-                                <StackPanel x:Name="DetailEmptyState"
-                                            VerticalAlignment="Center"
-                                            HorizontalAlignment="Center"
-                                            MaxWidth="340">
-                                    <TextBlock Text="Prompt Details"
-                                               FontFamily="Segoe UI"
-                                               FontSize="15"
-                                               FontWeight="SemiBold"
-                                               Foreground="#CBD5E1"
-                                               HorizontalAlignment="Center"
-                                               Margin="0,0,0,6" />
-                                    <TextBlock Text="Select a capture on the left to inspect its final answer, full explanation, latency, and model routing metadata."
-                                               FontFamily="Segoe UI"
-                                               FontSize="12.5"
-                                               Foreground="#64748B"
-                                               TextWrapping="Wrap"
-                                               TextAlignment="Center" />
-                                </StackPanel>
-
-                                <!-- Selected Entry Detail View -->
-                                <Grid x:Name="DetailContentGrid" Visibility="Collapsed">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-
-                                    <!-- Metadata Header Card -->
-                                    <Border Grid.Row="0"
-                                            Background="#10151E"
-                                            BorderBrush="#232C3B"
-                                            BorderThickness="1"
-                                            CornerRadius="8"
-                                            Padding="12,10"
-                                            Margin="0,0,0,12">
-                                        <StackPanel>
-                                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                                <Border x:Name="DetailStatusBadge"
-                                                        CornerRadius="4"
-                                                        Padding="7,2"
-                                                        Margin="0,0,6,0">
-                                                    <TextBlock x:Name="DetailStatusText"
-                                                               Text="Success"
-                                                               FontFamily="Segoe UI"
-                                                               FontSize="11"
-                                                               FontWeight="SemiBold" />
-                                                </Border>
-                                                <Border x:Name="DetailFallbackBadge"
-                                                        Background="#3B260B"
-                                                        BorderBrush="#92400E"
-                                                        BorderThickness="1"
-                                                        CornerRadius="4"
-                                                        Padding="7,2"
-                                                        Margin="0,0,6,0"
-                                                        Visibility="Collapsed">
-                                                    <TextBlock Text="Fallback Used"
-                                                               FontFamily="Segoe UI"
-                                                               FontSize="11"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="#FBBF24" />
-                                                </Border>
-                                                <TextBlock x:Name="DetailTimestampText"
-                                                           FontFamily="Consolas"
-                                                           FontSize="11.5"
-                                                           Foreground="#94A3B8"
-                                                           VerticalAlignment="Center" />
-                                            </WrapPanel>
-
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                                                    <TextBlock Text="MODEL USED" Style="{StaticResource MetaLabelStyle}" />
-                                                    <TextBlock x:Name="DetailModelUsedText"
-                                                               Style="{StaticResource MetaValueStyle}"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                                                    <TextBlock Text="PRIMARY MODEL" Style="{StaticResource MetaLabelStyle}" />
-                                                    <TextBlock x:Name="DetailPrimaryModelText"
-                                                               Style="{StaticResource MetaValueStyle}"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Column="2" Margin="0,0,16,0">
-                                                    <TextBlock Text="DURATION" Style="{StaticResource MetaLabelStyle}" />
-                                                    <TextBlock x:Name="DetailDurationText" Style="{StaticResource MetaValueStyle}" />
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Column="3">
-                                                    <TextBlock Text="CAPTURE" Style="{StaticResource MetaLabelStyle}" />
-                                                    <TextBlock x:Name="DetailDimensionsText" Style="{StaticResource MetaValueStyle}" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- Detail Action Buttons -->
-                                    <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
-                                        <Button x:Name="CopyAnswerButton"
-                                                Content="Copy Answer"
-                                                Style="{StaticResource SecondaryButtonStyle}"
-                                                Margin="0,0,8,0"
-                                                Click="OnCopyAnswerClicked" />
-                                        <Button x:Name="CopyFullButton"
-                                                Content="Copy Full"
-                                                Style="{StaticResource SecondaryButtonStyle}"
-                                                Margin="0,0,8,0"
-                                                Click="OnCopyFullClicked" />
-                                        <Button x:Name="ShowOnOverlayButton"
-                                                Content="Show on Overlay"
-                                                Style="{StaticResource PrimaryButtonStyle}"
-                                                Click="OnShowOnOverlayClicked" />
-                                    </WrapPanel>
-
-                                    <!-- Scrollable Answer / Explanation / Error Details -->
-                                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                                        <StackPanel>
-                                            <!-- Success Content -->
-                                            <StackPanel x:Name="DetailSuccessPanel">
-                                                <TextBlock Text="FINAL ANSWER"
-                                                           FontFamily="Segoe UI"
-                                                           FontSize="11"
-                                                           FontWeight="Bold"
-                                                           Foreground="#38BDF8"
-                                                           Margin="0,0,0,6" />
-                                                <Border Background="#10151E"
-                                                        BorderBrush="#25344A"
-                                                        BorderThickness="1"
-                                                        CornerRadius="8"
-                                                        Padding="14,12"
-                                                        Margin="0,0,0,14">
-                                                    <TextBox x:Name="DetailFinalAnswerBox"
-                                                             Style="{StaticResource SelectableReadOnlyTextBoxStyle}"
-                                                             FontFamily="Segoe UI"
-                                                             FontSize="16"
-                                                             FontWeight="SemiBold"
-                                                             Foreground="#F8FAFC" />
-                                                </Border>
-
-                                                <TextBlock Text="EXPLANATION / SOLUTION"
-                                                           FontFamily="Segoe UI"
-                                                           FontSize="11"
-                                                           FontWeight="Bold"
-                                                           Foreground="#94A3B8"
-                                                           Margin="0,0,0,6" />
-                                                <Border Background="#10151E"
-                                                        BorderBrush="#232C3B"
-                                                        BorderThickness="1"
-                                                        CornerRadius="8"
-                                                        Padding="14,12">
-                                                    <TextBox x:Name="DetailExplanationBox"
-                                                             Style="{StaticResource SelectableReadOnlyTextBoxStyle}"
-                                                             FontFamily="Segoe UI"
-                                                             FontSize="13"
-                                                             Foreground="#CBD5E1" />
-                                                </Border>
-                                            </StackPanel>
-
-                                            <!-- Error Content -->
-                                            <StackPanel x:Name="DetailErrorPanel" Visibility="Collapsed">
-                                                <TextBlock x:Name="DetailErrorHeader"
-                                                           Text="ERROR DETAILS"
-                                                           FontFamily="Segoe UI"
-                                                           FontSize="11"
-                                                           FontWeight="Bold"
-                                                           Foreground="#F87171"
-                                                           Margin="0,0,0,6" />
-                                                <Border Background="#221317"
-                                                        BorderBrush="#5C242B"
-                                                        BorderThickness="1"
-                                                        CornerRadius="8"
-                                                        Padding="14,12">
-                                                    <TextBox x:Name="DetailErrorBox"
-                                                             Style="{StaticResource SelectableReadOnlyTextBoxStyle}"
-                                                             FontFamily="Segoe UI"
-                                                             FontSize="13"
-                                                             Foreground="#FECACA" />
-                                                </Border>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </ScrollViewer>
-                                </Grid>
-                            </Grid>
-                        </Border>
-                    </Grid>
-                </Grid>
-            </TabItem>
-
-            <!-- Tab 2: Live Logs -->
-            <TabItem x:Name="LogsTabItem"
-                     Header="Logs"
-                     Style="{StaticResource DashboardTabItemStyle}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <!-- Logs Toolbar -->
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="125" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <ComboBox x:Name="LogLevelFilterComboBox"
-                                  Grid.Column="0"
-                                  Style="{StaticResource DarkComboBoxStyle}"
-                                  Margin="0,0,10,0"
-                                  SelectionChanged="OnLogLevelFilterChanged" />
-
-                        <Grid Grid.Column="1" Margin="0,0,10,0">
-                            <TextBox x:Name="LogSearchTextBox"
-                                     Style="{StaticResource DarkTextBoxStyle}"
-                                     TextChanged="OnLogSearchTextChanged" />
-                            <TextBlock x:Name="LogSearchPlaceholder"
-                                       Text="Filter logs by category or message..."
-                                       FontFamily="Segoe UI"
-                                       FontSize="12.5"
-                                       Foreground="#64748B"
-                                       VerticalAlignment="Center"
-                                       Margin="12,0,10,0"
-                                       IsHitTestVisible="False" />
-                        </Grid>
-
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button x:Name="CopyLogsButton"
-                                    Content="Copy Logs"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Margin="0,0,8,0"
-                                    Click="OnCopyLogsClicked" />
-                            <Button Content="Open Folder"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Margin="0,0,8,0"
-                                    Click="OnOpenLogFolderClicked" />
-                            <Button x:Name="ClearLogsButton"
-                                    Content="Clear Logs"
-                                    Style="{StaticResource DangerButtonStyle}"
-                                    Click="OnClearLogsClicked" />
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Monospace Log List -->
-                    <Border Grid.Row="1"
-                            Background="#11161F"
-                            BorderBrush="#232C3B"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="4">
-                        <Grid>
-                            <ListBox x:Name="LogsListBox"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     VirtualizingPanel.IsVirtualizing="True"
-                                     VirtualizingPanel.VirtualizationMode="Recycling"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                     ItemContainerStyle="{StaticResource LogListItemStyle}">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="74" />
-                                                <ColumnDefinition Width="58" />
-                                                <ColumnDefinition Width="108" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding ClockTimestamp}"
-                                                       FontFamily="Consolas"
-                                                       FontSize="11.5"
-                                                       Foreground="#64748B"
-                                                       VerticalAlignment="Top"
-                                                       Margin="0,1,0,0" />
-
-                                            <Border Grid.Column="1"
-                                                    Background="{Binding LevelBackground}"
-                                                    CornerRadius="4"
-                                                    Padding="6,1"
-                                                    HorizontalAlignment="Left"
-                                                    VerticalAlignment="Top">
-                                                <TextBlock Text="{Binding LevelText}"
-                                                           FontFamily="Consolas"
-                                                           FontSize="10.5"
-                                                           FontWeight="Bold"
-                                                           Foreground="{Binding LevelForeground}" />
-                                            </Border>
-
-                                            <TextBlock Grid.Column="2"
-                                                       Text="{Binding CategoryLabel}"
-                                                       FontFamily="Consolas"
-                                                       FontSize="11.5"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="#94A3B8"
-                                                       VerticalAlignment="Top"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Margin="0,1,8,0" />
-
-                                            <TextBlock Grid.Column="3"
-                                                       Text="{Binding Message}"
-                                                       FontFamily="Consolas"
-                                                       FontSize="11.5"
-                                                       Foreground="#E2E8F0"
-                                                       TextWrapping="Wrap"
-                                                       VerticalAlignment="Top"
-                                                       Margin="0,1,0,0" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-
-                            <StackPanel x:Name="LogsEmptyState"
-                                        VerticalAlignment="Center"
-                                        HorizontalAlignment="Center"
-                                        Visibility="Collapsed">
-                                <TextBlock Text="No log entries to display"
-                                           FontFamily="Segoe UI"
-                                           FontSize="13.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="#94A3B8"
-                                           HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </TabItem>
-        </TabControl>
+            <!-- Main Content Host (4 Focused Views) -->
+            <Grid Grid.Row="1">
+                <views:HistoryView x:Name="HistoryViewControl" Visibility="Visible" />
+                <views:LogsView x:Name="LogsViewControl" Visibility="Collapsed" />
+                <views:SettingsView x:Name="SettingsViewControl" Visibility="Collapsed" />
+                <views:UpdatesView x:Name="UpdatesViewControl" Visibility="Collapsed" />
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

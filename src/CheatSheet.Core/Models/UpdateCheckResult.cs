@@ -47,14 +47,16 @@ public sealed record UpdateCheckResult
         string currentVersion,
         string latestVersion,
         string releaseTag = "",
-        string releasePageUrl = "") =>
+        string releasePageUrl = "",
+        string releaseName = "",
+        string releaseNotes = "") =>
         new(
             status: UpdateCheckStatus.UpToDate,
             currentVersion: currentVersion ?? string.Empty,
             latestVersion: latestVersion ?? string.Empty,
             releaseTag: releaseTag ?? string.Empty,
-            releaseName: string.Empty,
-            releaseNotes: string.Empty,
+            releaseName: releaseName ?? string.Empty,
+            releaseNotes: releaseNotes ?? string.Empty,
             releasePageUrl: releasePageUrl ?? string.Empty,
             assetName: string.Empty,
             assetDownloadUrl: string.Empty,

@@ -1,27 +1,26 @@
+using System.Windows.Threading;
 using CheatSheet.Core.Interfaces;
 using CheatSheet.Core.Models;
+using WpfBrush = System.Windows.Media.Brush;
 using WpfColor = System.Windows.Media.Color;
 using WpfComboBox = System.Windows.Controls.ComboBox;
-using WpfMessageBox = System.Windows.MessageBox;
-using WpfMessageBoxButton = System.Windows.MessageBoxButton;
-using WpfMessageBoxImage = System.Windows.MessageBoxImage;
 using WpfRoutedEventArgs = System.Windows.RoutedEventArgs;
 using WpfRoutedPropertyChangedDoubleEventArgs = System.Windows.RoutedPropertyChangedEventArgs<double>;
 using WpfSelectionChangedEventArgs = System.Windows.Controls.SelectionChangedEventArgs;
 using WpfSolidColorBrush = System.Windows.Media.SolidColorBrush;
 using WpfTextChangedEventArgs = System.Windows.Controls.TextChangedEventArgs;
+using WpfUserControl = System.Windows.Controls.UserControl;
 using WpfVisibility = System.Windows.Visibility;
-using WpfWindow = System.Windows.Window;
 
-namespace CheatSheet.App.UI;
+namespace CheatSheet.App.UI.Views;
 
-public partial class SettingsWindow : WpfWindow
+public partial class SettingsView : WpfUserControl
 {
-    private static SolverResult CreatePreviewSampleResult(AppSettings previewSettings) =>
-        SolverResult.Success(
-            finalAnswer: "39",
-            explanation: "7 × 5 = 35, then 4 + 35 = 39.",
-            modelUsed: previewSettings.ResolvePrimaryModelName());
+    private const int SavedNoticeDurationMilliseconds = 2400;
+
+    private static readonly WpfBrush UnsavedBrush = CreateFrozenBrush(0xFB, 0xBF, 0x24);
+    private static readonly WpfBrush SavedBrush = CreateFrozenBrush(0x2D, 0xD4, 0xBF);
+    private static readonly WpfBrush MutedTextBrush = CreateFrozenBrush(0x94, 0xA3, 0xB8);
 
     private static readonly IReadOnlyList<AiProvider> PrimaryProviderChoices =
     [
@@ -37,6 +36,7 @@ public partial class SettingsWindow : WpfWindow
 
     private static readonly IReadOnlyList<SelectionColorPreset> SelectionColorPresets =
     [
+        new("Teal (#2DD4BF)", "#2DD4BF"),
         new("Black (#000000)", "#000000"),
         new("Dark Gray (#333333)", "#333333"),
         new("Gray (#666666)", "#666666"),
@@ -44,57 +44,84 @@ public partial class SettingsWindow : WpfWindow
         new("Cyan (#38BDF8)", "#38BDF8")
     ];
 
-    private readonly AppSettings _initialSettings;
-    private readonly ISecretProtector _secretProtector;
-    private readonly IOverlayPresenter _overlayPresenter;
-    private readonly IStartupRegistrationService _startupRegistrationService;
-    private readonly Action<AppSettings> _onSettingsSaved;
-    private readonly Action? _openUpdatesAction;
-    private readonly string _currentVersion;
-    private readonly IAppLogger? _logger;
+    private AppSettings _baselineSettings = new();
+    private ISecretProtector? _secretProtector;
+    private IOverlayPresenter? _overlayPresenter;
+    private IStartupRegistrationService? _startupRegistrationService;
+    private Action<AppSettings>? _onSettingsSaved;
+    private IAppLogger? _logger;
 
-    // Must start true so XAML ValueChanged/SelectionChanged events fired during InitializeComponent()
-    // do not access UI element fields before they are constructed.
+    private DispatcherTimer? _savedNoticeTimer;
+    private FormSnapshot? _loadedSnapshot;
     private bool _isInitializing = true;
     private bool _isPreviewActive;
-    private bool _wasSaved;
+    private bool _hasUnsavedChanges;
 
-    public SettingsWindow(
+    public SettingsView()
+    {
+        InitializeComponent();
+        PopulateStaticChoices();
+    }
+
+    public void Initialize(
         AppSettings currentSettings,
         ISecretProtector secretProtector,
         IOverlayPresenter overlayPresenter,
         IStartupRegistrationService startupRegistrationService,
         Action<AppSettings> onSettingsSaved,
-        IAppLogger? logger = null,
-        string currentVersion = "1.0.0",
-        Action? openUpdatesAction = null)
+        IAppLogger? logger = null)
     {
-        _initialSettings = currentSettings ?? throw new ArgumentNullException(nameof(currentSettings));
+        _baselineSettings = currentSettings ?? throw new ArgumentNullException(nameof(currentSettings));
         _secretProtector = secretProtector ?? throw new ArgumentNullException(nameof(secretProtector));
         _overlayPresenter = overlayPresenter ?? throw new ArgumentNullException(nameof(overlayPresenter));
         _startupRegistrationService = startupRegistrationService
             ?? throw new ArgumentNullException(nameof(startupRegistrationService));
         _onSettingsSaved = onSettingsSaved ?? throw new ArgumentNullException(nameof(onSettingsSaved));
         _logger = logger;
-        _currentVersion = string.IsNullOrWhiteSpace(currentVersion) ? "1.0.0" : currentVersion.Trim();
-        _openUpdatesAction = openUpdatesAction;
 
-        InitializeComponent();
-        PopulateStaticChoices();
-        LoadSettingsIntoControls(_initialSettings);
+        LoadSettingsIntoControls(_baselineSettings);
     }
 
-    protected override void OnClosed(EventArgs e)
-    {
-        StopLivePreview();
+    public void ShowAiRoutingTab() => AiTabRadio.IsChecked = true;
 
-        if (!_wasSaved)
+    public void ShowOverlayTab() => OverlayTabRadio.IsChecked = true;
+
+    public void ShowSystemTab() => SystemTabRadio.IsChecked = true;
+
+    public void ShowFirstRunSetupNotice() =>
+        SetupBanner.Visibility = WpfVisibility.Visible;
+
+    public void HideFirstRunSetupNotice() =>
+        SetupBanner.Visibility = WpfVisibility.Collapsed;
+
+    public void StopLivePreview()
+    {
+        if (!_isPreviewActive)
         {
-            _overlayPresenter.ApplySettings(_initialSettings);
+            return;
         }
 
-        base.OnClosed(e);
+        _isPreviewActive = false;
+        LivePreviewToggle.IsChecked = false;
+        LivePreviewToggle.Content = "Live Preview";
+        _overlayPresenter?.HideAnswerOverlay();
+        _overlayPresenter?.ApplySettings(_baselineSettings);
     }
+
+    public void ReloadSettings(AppSettings settings)
+    {
+        _baselineSettings = settings ?? throw new ArgumentNullException(nameof(settings));
+        if (_secretProtector is not null)
+        {
+            LoadSettingsIntoControls(_baselineSettings);
+        }
+    }
+
+    private static SolverResult CreatePreviewSampleResult(AppSettings previewSettings) =>
+        SolverResult.Success(
+            finalAnswer: "39",
+            explanation: "7 × 5 = 35, then 4 + 35 = 39.",
+            modelUsed: previewSettings.ResolvePrimaryModelName());
 
     private void PopulateStaticChoices()
     {
@@ -111,6 +138,7 @@ public partial class SettingsWindow : WpfWindow
     private void LoadSettingsIntoControls(AppSettings settings)
     {
         _isInitializing = true;
+        HideValidationError();
 
         OpacitySlider.Value = Math.Clamp(settings.Opacity, AppSettings.MinOpacity, AppSettings.MaxOpacity);
         MaxWidthSlider.Value = Math.Clamp(settings.MaxWidth, AppSettings.MinOverlayWidth, AppSettings.MaxOverlayWidth);
@@ -155,8 +183,8 @@ public partial class SettingsWindow : WpfWindow
         PopulateModelPresets(FallbackModelComboBox, fallbackProvider, settings.ResolveFallbackModelName());
         UpdateFallbackControlsEnabledState();
 
-        ApiKeyPasswordBox.Password = _secretProtector.Unprotect(settings.EncryptedApiKey);
-        DeepSeekApiKeyPasswordBox.Password = _secretProtector.Unprotect(settings.EncryptedDeepSeekApiKey);
+        ApiKeyPasswordBox.Password = _secretProtector?.Unprotect(settings.EncryptedApiKey) ?? string.Empty;
+        DeepSeekApiKeyPasswordBox.Password = _secretProtector?.Unprotect(settings.EncryptedDeepSeekApiKey) ?? string.Empty;
 
         LoadCaptureHotkey(settings.CaptureHotkey);
         LoadDismissHotkey(settings.DismissHotkey);
@@ -164,42 +192,26 @@ public partial class SettingsWindow : WpfWindow
         UpdateRepositoryTextBox.Text = string.IsNullOrWhiteSpace(settings.UpdateRepository)
             ? AppSettings.DefaultUpdateRepository
             : settings.UpdateRepository.Trim();
-        GitHubTokenPasswordBox.Password = _secretProtector.Unprotect(settings.EncryptedGitHubToken);
-        InstalledVersionText.Text = $"Installed version: {FormatVersionTag(_currentVersion)}";
-        SettingsCheckUpdatesButton.IsEnabled = _openUpdatesAction is not null;
+        GitHubTokenPasswordBox.Password = _secretProtector?.Unprotect(settings.EncryptedGitHubToken) ?? string.Empty;
+
         RefreshSliderLabels();
         RefreshSelectionPreview(outlineColor);
+        _loadedSnapshot = CaptureCurrentSnapshot();
+        SetUnsavedState(false);
 
         _isInitializing = false;
     }
 
-    private bool ReadAutoStartStateSafely()
+    private void OnSubTabChecked(object sender, WpfRoutedEventArgs e)
     {
-        try
+        if (AiTabPanel is null || OverlayTabPanel is null || SystemTabPanel is null)
         {
-            return _startupRegistrationService.IsAutoStartEnabled();
+            return;
         }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning("Startup", $"Could not read Windows startup registration: {ex.Message}");
-            return false;
-        }
-    }
 
-    private void LoadCaptureHotkey(HotkeyBinding binding)
-    {
-        CaptureCtrlCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Control);
-        CaptureAltCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Alt);
-        CaptureShiftCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Shift);
-        CaptureKeyComboBox.SelectedItem = HotkeyKeyCatalog.FindOrDefault(binding.VirtualKey);
-    }
-
-    private void LoadDismissHotkey(HotkeyBinding binding)
-    {
-        DismissCtrlCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Control);
-        DismissAltCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Alt);
-        DismissShiftCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Shift);
-        DismissKeyComboBox.SelectedItem = HotkeyKeyCatalog.FindOrDefault(binding.VirtualKey);
+        AiTabPanel.Visibility = AiTabRadio.IsChecked == true ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        OverlayTabPanel.Visibility = OverlayTabRadio.IsChecked == true ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        SystemTabPanel.Visibility = SystemTabRadio.IsChecked == true ? WpfVisibility.Visible : WpfVisibility.Collapsed;
     }
 
     private void OnPrimaryProviderChanged(object sender, WpfSelectionChangedEventArgs e)
@@ -211,6 +223,7 @@ public partial class SettingsWindow : WpfWindow
 
         AiProvider selectedProvider = ReadSelectedPrimaryProvider();
         PopulateModelPresets(PrimaryModelComboBox, selectedProvider, AppSettings.GetDefaultModel(selectedProvider));
+        MarkUnsaved();
         RefreshLivePreviewSampleIfActive();
     }
 
@@ -221,6 +234,7 @@ public partial class SettingsWindow : WpfWindow
             return;
         }
 
+        MarkUnsaved();
         RefreshLivePreviewSampleIfActive();
     }
 
@@ -231,6 +245,7 @@ public partial class SettingsWindow : WpfWindow
             return;
         }
 
+        MarkUnsaved();
         RefreshLivePreviewSampleIfActive();
     }
 
@@ -242,6 +257,7 @@ public partial class SettingsWindow : WpfWindow
         }
 
         UpdateFallbackControlsEnabledState();
+        MarkUnsaved();
     }
 
     private void OnFallbackProviderChanged(object sender, WpfSelectionChangedEventArgs e)
@@ -253,24 +269,10 @@ public partial class SettingsWindow : WpfWindow
 
         AiProvider selectedProvider = ReadSelectedFallbackProvider();
         PopulateModelPresets(FallbackModelComboBox, selectedProvider, AppSettings.GetDefaultModel(selectedProvider));
+        MarkUnsaved();
     }
 
-    private void UpdateFallbackControlsEnabledState()
-    {
-        bool enabled = EnableFallbackCheckBox.IsChecked == true;
-        FallbackProviderComboBox.IsEnabled = enabled;
-        FallbackModelComboBox.IsEnabled = enabled;
-    }
-
-    private static void PopulateModelPresets(WpfComboBox comboBox, AiProvider provider, string modelText)
-    {
-        comboBox.ItemsSource = AppSettings.GetPresetModels(provider);
-        comboBox.Text = string.IsNullOrWhiteSpace(modelText)
-            ? AppSettings.GetDefaultModel(provider)
-            : modelText.Trim();
-    }
-
-    private void OnAppearanceSettingChanged(object sender, WpfRoutedPropertyChangedDoubleEventArgs e)
+    private void OnAppearanceSliderChanged(object sender, WpfRoutedPropertyChangedDoubleEventArgs e)
     {
         if (_isInitializing)
         {
@@ -278,6 +280,7 @@ public partial class SettingsWindow : WpfWindow
         }
 
         RefreshSliderLabels();
+        MarkUnsaved();
         UpdateLivePreviewIfActive();
     }
 
@@ -288,6 +291,7 @@ public partial class SettingsWindow : WpfWindow
             return;
         }
 
+        MarkUnsaved();
         UpdateLivePreviewIfActive();
     }
 
@@ -298,6 +302,7 @@ public partial class SettingsWindow : WpfWindow
             return;
         }
 
+        MarkUnsaved();
         UpdateLivePreviewIfActive();
     }
 
@@ -309,6 +314,7 @@ public partial class SettingsWindow : WpfWindow
         }
 
         RefreshSelectionPreview();
+        MarkUnsaved();
         UpdateLivePreviewIfActive();
     }
 
@@ -322,6 +328,7 @@ public partial class SettingsWindow : WpfWindow
         if (SelectionColorComboBox.SelectedItem is SelectionColorPreset preset)
         {
             RefreshSelectionPreview(preset.Hex);
+            MarkUnsaved();
             UpdateLivePreviewIfActive(preset.Hex);
         }
     }
@@ -334,6 +341,7 @@ public partial class SettingsWindow : WpfWindow
         }
 
         RefreshSelectionPreview();
+        MarkUnsaved();
         UpdateLivePreviewIfActive();
     }
 
@@ -346,6 +354,7 @@ public partial class SettingsWindow : WpfWindow
 
         RefreshSliderLabels();
         RefreshSelectionPreview();
+        MarkUnsaved();
         UpdateLivePreviewIfActive();
     }
 
@@ -357,7 +366,40 @@ public partial class SettingsWindow : WpfWindow
         }
 
         RefreshSelectionPreview();
+        MarkUnsaved();
         UpdateLivePreviewIfActive();
+    }
+
+    private void OnInputSelectionChanged(object sender, WpfSelectionChangedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            MarkUnsaved();
+        }
+    }
+
+    private void OnInputTextChanged(object sender, WpfTextChangedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            MarkUnsaved();
+        }
+    }
+
+    private void OnInputCheckChanged(object sender, WpfRoutedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            MarkUnsaved();
+        }
+    }
+
+    private void OnPasswordChanged(object sender, WpfRoutedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            MarkUnsaved();
+        }
     }
 
     private void OnLivePreviewChecked(object sender, WpfRoutedEventArgs e) =>
@@ -366,8 +408,19 @@ public partial class SettingsWindow : WpfWindow
     private void OnLivePreviewUnchecked(object sender, WpfRoutedEventArgs e) =>
         StopLivePreview();
 
+    private void OnDiscardClicked(object sender, WpfRoutedEventArgs e)
+    {
+        StopLivePreview();
+        LoadSettingsIntoControls(_baselineSettings);
+    }
+
     private void OnSaveClicked(object sender, WpfRoutedEventArgs e)
     {
+        if (_secretProtector is null || _onSettingsSaved is null)
+        {
+            return;
+        }
+
         HotkeyBinding captureHotkey = ReadCaptureHotkey();
         HotkeyBinding dismissHotkey = ReadDismissHotkey();
         AiProvider primaryProvider = ReadSelectedPrimaryProvider();
@@ -413,15 +466,171 @@ public partial class SettingsWindow : WpfWindow
             dismissHotkey,
             updateRepository);
 
-        StopLivePreview();
-        _wasSaved = true;
+        _baselineSettings = updatedSettings;
+        _loadedSnapshot = CaptureCurrentSnapshot();
         _onSettingsSaved(updatedSettings);
         ApplyAutoStartSettingSafely(AutoStartCheckBox.IsChecked == true);
-        Close();
+
+        bool hasAnyKey = !string.IsNullOrWhiteSpace(ApiKeyPasswordBox.Password)
+            || !string.IsNullOrWhiteSpace(DeepSeekApiKeyPasswordBox.Password);
+        if (hasAnyKey)
+        {
+            HideFirstRunSetupNotice();
+        }
+
+        SetUnsavedState(false);
+        ShowSavedNotice();
+    }
+
+    private void StartLivePreview()
+    {
+        if (_overlayPresenter is null)
+        {
+            return;
+        }
+
+        _isPreviewActive = true;
+        LivePreviewToggle.Content = "Stop Preview";
+        AppSettings previewSettings = BuildAppearancePreviewSettings();
+        _overlayPresenter.ShowResult(CreatePreviewSampleResult(previewSettings), previewSettings);
+    }
+
+    private void UpdateLivePreviewIfActive(string? overrideSelectionColor = null)
+    {
+        if (!_isPreviewActive || _overlayPresenter is null)
+        {
+            return;
+        }
+
+        _overlayPresenter.ApplySettings(BuildAppearancePreviewSettings(overrideSelectionColor));
+    }
+
+    private void RefreshLivePreviewSampleIfActive()
+    {
+        if (!_isPreviewActive || _overlayPresenter is null)
+        {
+            return;
+        }
+
+        AppSettings previewSettings = BuildAppearancePreviewSettings();
+        _overlayPresenter.ShowResult(CreatePreviewSampleResult(previewSettings), previewSettings);
+    }
+
+    private void MarkUnsaved()
+    {
+        bool isDirty = _loadedSnapshot is not null && CaptureCurrentSnapshot() != _loadedSnapshot;
+        SetUnsavedState(isDirty);
+    }
+
+    private FormSnapshot CaptureCurrentSnapshot() =>
+        new(
+            PrimaryProvider: ReadSelectedPrimaryProvider(),
+            PrimaryModel: (PrimaryModelComboBox.Text ?? string.Empty).Trim(),
+            ThinkingLevel: ReadSelectedThinkingLevel(),
+            EnableFallback: EnableFallbackCheckBox.IsChecked == true,
+            FallbackProvider: ReadSelectedFallbackProvider(),
+            FallbackModel: (FallbackModelComboBox.Text ?? string.Empty).Trim(),
+            GeminiApiKey: ApiKeyPasswordBox.Password ?? string.Empty,
+            DeepSeekApiKey: DeepSeekApiKeyPasswordBox.Password ?? string.Empty,
+            Opacity: Math.Round(OpacitySlider.Value, 2),
+            MaxWidth: (int)Math.Round(MaxWidthSlider.Value),
+            FontSize: Math.Round(FontSizeSlider.Value, 1),
+            OffsetX: (int)Math.Round(OffsetXSlider.Value),
+            OffsetY: (int)Math.Round(OffsetYSlider.Value),
+            Theme: ReadSelectedTheme(),
+            TransparentBackground: TransparentBackgroundCheckBox.IsChecked == true,
+            ShowExplanation: ShowExplanationCheckBox.IsChecked == true,
+            SelectionStyle: ReadSelectedOutlineStyle(),
+            SelectionColor: (SelectionColorComboBox.Text ?? string.Empty).Trim(),
+            SelectionThickness: Math.Round(SelectionThicknessSlider.Value, 2),
+            SelectionOpacity: Math.Round(SelectionOpacitySlider.Value, 2),
+            SelectionFill: SelectionFillCheckBox.IsChecked == true,
+            CaptureHotkey: ReadCaptureHotkey(),
+            DismissHotkey: ReadDismissHotkey(),
+            AutoStart: AutoStartCheckBox.IsChecked == true,
+            UpdateRepository: (UpdateRepositoryTextBox.Text ?? string.Empty).Trim(),
+            GitHubToken: GitHubTokenPasswordBox.Password ?? string.Empty);
+
+    private void SetUnsavedState(bool hasUnsaved)
+    {
+        _hasUnsavedChanges = hasUnsaved;
+        DiscardButton.IsEnabled = hasUnsaved;
+
+        if (hasUnsaved)
+        {
+            _savedNoticeTimer?.Stop();
+            StatusDot.Fill = UnsavedBrush;
+            StatusDot.Visibility = WpfVisibility.Visible;
+            SaveStatusText.Text = "Unsaved changes";
+            SaveStatusText.Foreground = MutedTextBrush;
+        }
+        else if (_savedNoticeTimer is null || !_savedNoticeTimer.IsEnabled)
+        {
+            StatusDot.Visibility = WpfVisibility.Collapsed;
+            SaveStatusText.Text = string.Empty;
+        }
+    }
+
+    private void ShowSavedNotice()
+    {
+        _savedNoticeTimer?.Stop();
+        StatusDot.Fill = SavedBrush;
+        StatusDot.Visibility = WpfVisibility.Visible;
+        SaveStatusText.Text = "Settings saved";
+        SaveStatusText.Foreground = SavedBrush;
+
+        _savedNoticeTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(SavedNoticeDurationMilliseconds),
+            DispatcherPriority.Background,
+            (sender, _) =>
+            {
+                if (sender is DispatcherTimer timer)
+                {
+                    timer.Stop();
+                }
+
+                if (!_hasUnsavedChanges)
+                {
+                    StatusDot.Visibility = WpfVisibility.Collapsed;
+                    SaveStatusText.Text = string.Empty;
+                }
+            },
+            Dispatcher);
+        _savedNoticeTimer.Start();
+    }
+
+    private void UpdateFallbackControlsEnabledState()
+    {
+        bool enabled = EnableFallbackCheckBox.IsChecked == true;
+        FallbackProviderComboBox.IsEnabled = enabled;
+        FallbackModelComboBox.IsEnabled = enabled;
+    }
+
+    private bool ReadAutoStartStateSafely()
+    {
+        if (_startupRegistrationService is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _startupRegistrationService.IsAutoStartEnabled();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning("Startup", $"Could not read Windows startup registration: {ex.Message}");
+            return false;
+        }
     }
 
     private void ApplyAutoStartSettingSafely(bool enableAutoStart)
     {
+        if (_startupRegistrationService is null)
+        {
+            return;
+        }
+
         try
         {
             if (enableAutoStart)
@@ -436,60 +645,32 @@ public partial class SettingsWindow : WpfWindow
         catch (Exception ex)
         {
             _logger?.LogError("Startup", $"Failed to update Windows auto-startup setting: {ex.Message}");
-            WpfMessageBox.Show(
-                this,
-                $"Your settings were saved, but CheatSheet could not update the Windows auto-startup setting:\n\n{ex.Message}",
-                "Startup Setting Warning",
-                WpfMessageBoxButton.OK,
-                WpfMessageBoxImage.Warning);
+            ShowValidationError($"Settings saved, but Windows startup registration could not be updated: {ex.Message}");
         }
     }
 
-    private void OnCancelClicked(object sender, WpfRoutedEventArgs e) =>
-        Close();
-
-    private void OnCheckForUpdatesClicked(object sender, WpfRoutedEventArgs e) =>
-        _openUpdatesAction?.Invoke();
-
-    private void StartLivePreview()
+    private void LoadCaptureHotkey(HotkeyBinding binding)
     {
-        _isPreviewActive = true;
-        LivePreviewToggle.Content = "Stop Preview";
-        AppSettings previewSettings = BuildAppearancePreviewSettings();
-        _overlayPresenter.ShowResult(CreatePreviewSampleResult(previewSettings), previewSettings);
+        CaptureCtrlCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Control);
+        CaptureAltCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Alt);
+        CaptureShiftCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Shift);
+        CaptureKeyComboBox.SelectedItem = HotkeyKeyCatalog.FindOrDefault(binding.VirtualKey);
     }
 
-    private void StopLivePreview()
+    private void LoadDismissHotkey(HotkeyBinding binding)
     {
-        if (!_isPreviewActive)
-        {
-            return;
-        }
-
-        _isPreviewActive = false;
-        LivePreviewToggle.Content = "Live Preview";
-        _overlayPresenter.HideAnswerOverlay();
+        DismissCtrlCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Control);
+        DismissAltCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Alt);
+        DismissShiftCheckBox.IsChecked = binding.Modifiers.HasFlag(KeyModifiers.Shift);
+        DismissKeyComboBox.SelectedItem = HotkeyKeyCatalog.FindOrDefault(binding.VirtualKey);
     }
 
-    private void UpdateLivePreviewIfActive(string? overrideSelectionColor = null)
+    private static void PopulateModelPresets(WpfComboBox comboBox, AiProvider provider, string modelText)
     {
-        if (!_isPreviewActive)
-        {
-            return;
-        }
-
-        _overlayPresenter.ApplySettings(BuildAppearancePreviewSettings(overrideSelectionColor));
-    }
-
-    private void RefreshLivePreviewSampleIfActive()
-    {
-        if (!_isPreviewActive)
-        {
-            return;
-        }
-
-        AppSettings previewSettings = BuildAppearancePreviewSettings();
-        _overlayPresenter.ShowResult(CreatePreviewSampleResult(previewSettings), previewSettings);
+        comboBox.ItemsSource = AppSettings.GetPresetModels(provider);
+        comboBox.Text = string.IsNullOrWhiteSpace(modelText)
+            ? AppSettings.GetDefaultModel(provider)
+            : modelText.Trim();
     }
 
     private void RefreshSliderLabels()
@@ -527,7 +708,7 @@ public partial class SettingsWindow : WpfWindow
             ? rawSelectionColor
             : AppSettings.DefaultSelectionOutlineColor;
 
-        return _initialSettings with
+        return _baselineSettings with
         {
             PrimaryProvider = primaryProvider,
             PrimaryModelName = resolvedPrimaryModelName,
@@ -582,7 +763,7 @@ public partial class SettingsWindow : WpfWindow
     private string ProtectApiKey(string? rawPassword)
     {
         string trimmedKey = (rawPassword ?? string.Empty).Trim();
-        return string.IsNullOrEmpty(trimmedKey)
+        return string.IsNullOrEmpty(trimmedKey) || _secretProtector is null
             ? string.Empty
             : _secretProtector.Protect(trimmedKey);
     }
@@ -655,7 +836,7 @@ public partial class SettingsWindow : WpfWindow
 
         if (!SelectionBoxStyler.TryParseHexColor(selectionOutlineColor, out _))
         {
-            return "Selection outline color must be a valid hex color (for example, #000000 or #38BDF8).";
+            return "Selection outline color must be a valid hex color (for example, #2DD4BF or #000000).";
         }
 
         if (captureHotkey.Modifiers == KeyModifiers.None || !captureHotkey.IsValid)
@@ -691,9 +872,6 @@ public partial class SettingsWindow : WpfWindow
             && !parts[1].Contains(' ');
     }
 
-    private static string FormatVersionTag(string version) =>
-        version.StartsWith('v') || version.StartsWith('V') ? version : $"v{version}";
-
     private void ShowValidationError(string message)
     {
         ValidationText.Text = message;
@@ -706,8 +884,43 @@ public partial class SettingsWindow : WpfWindow
         ValidationBanner.Visibility = WpfVisibility.Collapsed;
     }
 
+    private static WpfSolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new WpfSolidColorBrush(WpfColor.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     private sealed record SelectionColorPreset(string DisplayName, string Hex)
     {
         public override string ToString() => Hex;
     }
+
+    private sealed record FormSnapshot(
+        AiProvider PrimaryProvider,
+        string PrimaryModel,
+        ThinkingLevel ThinkingLevel,
+        bool EnableFallback,
+        AiProvider FallbackProvider,
+        string FallbackModel,
+        string GeminiApiKey,
+        string DeepSeekApiKey,
+        double Opacity,
+        int MaxWidth,
+        double FontSize,
+        int OffsetX,
+        int OffsetY,
+        OverlayTheme Theme,
+        bool TransparentBackground,
+        bool ShowExplanation,
+        SelectionOutlineStyle SelectionStyle,
+        string SelectionColor,
+        double SelectionThickness,
+        double SelectionOpacity,
+        bool SelectionFill,
+        HotkeyBinding CaptureHotkey,
+        HotkeyBinding DismissHotkey,
+        bool AutoStart,
+        string UpdateRepository,
+        string GitHubToken);
 }

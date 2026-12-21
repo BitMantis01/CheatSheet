@@ -361,13 +361,17 @@ public sealed class GitHubUpdateService : IAppUpdateService, IDisposable
         }
 
         string releasePageUrl = release.HtmlUrl ?? string.Empty;
+        string releaseName = string.IsNullOrWhiteSpace(release.Name) ? release.TagName : release.Name;
+        string releaseNotes = release.Body ?? string.Empty;
         if (latestVersion <= currentVersion)
         {
             return UpdateCheckResult.UpToDate(
                 CurrentVersion,
                 latestVersion.ToString(),
                 release.TagName,
-                releasePageUrl);
+                releasePageUrl,
+                releaseName,
+                releaseNotes);
         }
 
         IReadOnlyList<GitHubReleaseAssetDto> assets = release.Assets ?? [];

@@ -1,0 +1,230 @@
+<UserControl x:Class="CheatSheet.App.UI.Views.LogsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BgCanvasBrush}"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display">
+    <UserControl.Resources>
+        <Style x:Key="LogRowItemStyle" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="RowBorder"
+                                Background="Transparent"
+                                BorderBrush="#181D26"
+                                BorderThickness="0,0,0,1"
+                                Padding="18,7">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBorder" Property="Background" Value="#161C26" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RowBorder" Property="Background" Value="#19212E" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Calm Top Header -->
+        <Border Grid.Row="0"
+                BorderBrush="{StaticResource BorderDividerBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="24,2,24,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="Logs"
+                           FontFamily="{StaticResource UiFontFamily}"
+                           FontSize="17"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,18,0" />
+
+                <!-- Segmented Level Filter -->
+                <Border Grid.Column="1"
+                        Background="{StaticResource BgSunkenBrush}"
+                        BorderBrush="{StaticResource BorderSurfaceBrush}"
+                        BorderThickness="1"
+                        CornerRadius="7"
+                        Padding="2"
+                        VerticalAlignment="Center"
+                        Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="FilterAllRadio"
+                                     GroupName="LogLevelFilter"
+                                     Content="All"
+                                     Style="{StaticResource SegmentedFilterRadioStyle}"
+                                     IsChecked="True"
+                                     Checked="OnLevelFilterChecked" />
+                        <RadioButton x:Name="FilterInfoRadio"
+                                     GroupName="LogLevelFilter"
+                                     Content="Info"
+                                     Style="{StaticResource SegmentedFilterRadioStyle}"
+                                     Checked="OnLevelFilterChecked" />
+                        <RadioButton x:Name="FilterWarnRadio"
+                                     GroupName="LogLevelFilter"
+                                     Content="Warn"
+                                     Style="{StaticResource SegmentedFilterRadioStyle}"
+                                     Checked="OnLevelFilterChecked" />
+                        <RadioButton x:Name="FilterErrorRadio"
+                                     GroupName="LogLevelFilter"
+                                     Content="Error"
+                                     Style="{StaticResource SegmentedFilterRadioStyle}"
+                                     Checked="OnLevelFilterChecked" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Search Input -->
+                <Grid Grid.Column="2" MaxWidth="260" HorizontalAlignment="Left" MinWidth="150" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <TextBox x:Name="SearchTextBox"
+                             Style="{StaticResource DarkTextBoxStyle}"
+                             Padding="28,5,10,5"
+                             TextChanged="OnSearchTextChanged" />
+                    <Path Data="M 10.5 10.5 L 14 14 M 11.5 6.5 A 5 5 0 1 1 1.5 6.5 A 5 5 0 1 1 11.5 6.5 Z"
+                          Stroke="{StaticResource TextMutedBrush}"
+                          StrokeThickness="1.3"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="15"
+                          Height="15"
+                          Stretch="None"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Center"
+                          Margin="10,0,0,0"
+                          IsHitTestVisible="False" />
+                    <TextBlock x:Name="SearchPlaceholder"
+                               Text="Filter logs…"
+                               FontFamily="{StaticResource UiFontFamily}"
+                               FontSize="12.5"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               VerticalAlignment="Center"
+                               Margin="30,0,10,0"
+                               IsHitTestVisible="False" />
+                </Grid>
+
+                <!-- Actions -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Open Folder"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Margin="0,0,4,0"
+                            Click="OnOpenFolderClicked" />
+                    <Button x:Name="CopyButton"
+                            Content="Copy"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Margin="0,0,4,0"
+                            Click="OnCopyClicked" />
+                    <Button x:Name="ClearButton"
+                            Content="Clear"
+                            Style="{StaticResource DangerGhostButtonStyle}"
+                            Click="OnClearClicked" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Flat Monospace Log Stream -->
+        <Grid Grid.Row="1" Background="{StaticResource BgSunkenBrush}">
+            <ListBox x:Name="LogsListBox"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="0,4"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ItemContainerStyle="{StaticResource LogRowItemStyle}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="58" />
+                                <ColumnDefinition Width="108" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding ClockTimestamp}"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       VerticalAlignment="Top"
+                                       Margin="0,1,0,0" />
+
+                            <Border Grid.Column="1"
+                                    Background="{Binding LevelBackground}"
+                                    CornerRadius="3"
+                                    Padding="5,1"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top">
+                                <TextBlock Text="{Binding LevelText}"
+                                           FontFamily="{StaticResource MonoFontFamily}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{Binding LevelForeground}" />
+                            </Border>
+
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding CategoryLabel}"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Top"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,1,10,0" />
+
+                            <TextBlock Grid.Column="3"
+                                       Text="{Binding Message}"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       FontSize="11.5"
+                                       Foreground="#DCE3ED"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Top"
+                                       Margin="0,1,0,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel x:Name="EmptyState"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Visibility="Collapsed">
+                <TextBlock Text="No log entries"
+                           FontFamily="{StaticResource UiFontFamily}"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,4" />
+                <TextBlock Text="Activity and diagnostics will appear here."
+                           FontFamily="{StaticResource UiFontFamily}"
+                           FontSize="12"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

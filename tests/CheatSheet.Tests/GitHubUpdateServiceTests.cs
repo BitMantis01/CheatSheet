@@ -114,6 +114,35 @@ public sealed class GitHubUpdateServiceTests
         Assert.Equal("v1.0.0", result.ReleaseTag);
     }
 
+    [Fact]
+    public async Task CheckForUpdatesAsync_SameVersion_PreservesReleaseNotes()
+    {
+        const string releaseJson = """
+        {
+          "tag_name": "v1.0.1",
+          "name": "CheatSheet v1.0.1",
+          "body": "## Highlights\n- Improved overlay speed",
+          "html_url": "https://github.com/octocat/CheatSheet/releases/tag/v1.0.1",
+          "assets": []
+        }
+        """;
+
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(CreateJsonResponse(HttpStatusCode.OK, releaseJson)));
+
+        using HttpClient httpClient = new(handler);
+        using GitHubUpdateService service = new("1.0.1", new PassThroughSecretProtector(), httpClient);
+
+        UpdateCheckResult result = await service.CheckForUpdatesAsync(new AppSettings
+        {
+            UpdateRepository = SampleRepository
+        });
+
+        Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
+        Assert.Equal("CheatSheet v1.0.1", result.ReleaseName);
+        Assert.Contains("Improved overlay speed", result.ReleaseNotes);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

@@ -40,13 +40,13 @@ Press `Ctrl + Alt + C`, drag the minimal black dashed selection box around a que
 
 ## Screenshots
 
-### Dashboard (History, Live Logs & One-Click Updates)
-Review your past 20 captures, copy final answers or full explanations, replay any result on the overlay, inspect live logs, and check for updates directly from the header.
+### Unified Workspace (History, Logs, Settings & Updates)
+Review your past 20 captures, copy final answers or full explanations, replay any result on the overlay, inspect live logs, configure settings, and read formatted release notes from a single dark window with an integrated title bar.
 
 ![CheatSheet Dashboard](docs/media/dashboard.png)
 
-### Settings (Overlay, Selection Box, AI Routing & Startup)
-Tune transparency, transparent text-only mode, font size, cursor offset, dashed selection box style with live preview, Main & Fallback AI models, DPAPI-encrypted API keys, global hotkeys, and Windows Auto-Startup.
+### Settings (AI & Routing, Overlay & Selection, Shortcuts & System)
+Organized into three clean tabs (`AI & Routing`, `Overlay & Selection`, `Shortcuts & System`) to tune transparency, transparent text-only mode, font size, cursor offset, dashed selection box style with live preview, Main & Fallback AI models, DPAPI-encrypted API keys, global hotkeys, and Windows Auto-Startup.
 
 ![CheatSheet Settings](docs/media/settings.png)
 
@@ -66,7 +66,7 @@ Switch between a crisp Solid Dark (or Light) card and a clean Transparent Text-O
 - **Flexible Main & Fallback AI Routing:** Configure a primary Gemini or DeepSeek vision model plus an optional automatic fallback triggered on HTTP 503, rate limits, timeouts, or provider errors.
 - **Past-20 History & Live Logs Dashboard:** Browse the last 20 captures, copy answers or explanations with one click, replay past answers on the overlay, and monitor live application logs.
 - **Windows Auto-Startup:** Optionally launch quietly minimized to the system tray at Windows sign-in so global hotkeys are immediately ready.
-- **One-Click Verified Self-Updater:** Checks GitHub Releases automatically with **no token required**, downloads the update, validates the PE executable header and **SHA-256 checksum**, swaps in place, and restarts.
+- **One-Click Verified Self-Updater:** Checks GitHub Releases automatically with **no token required**, renders formatted Markdown release notes in-app, downloads the update, validates the PE executable header and **SHA-256 checksum**, swaps in place, and restarts.
 
 ---
 
@@ -76,7 +76,7 @@ Switch between a crisp Solid Dark (or Light) card and a clean Transparent Text-O
    It is a self-contained single-file Windows x64 executable — no separate .NET runtime installation is needed.
 2. **Run `CheatSheet.exe`.**
    > **Windows SmartScreen note:** Because `CheatSheet.exe` is an unsigned open-source release, Windows may display *"Windows protected your PC"*. Click **More info → Run anyway** if you trust this repository (you can also verify the SHA-256 checksum published alongside the release or build from source below).
-3. **Add an API key in Settings** (Settings opens automatically on first launch):
+3. **Add an API key in Settings** (the Settings tab opens automatically inside the main window on first launch):
    - **Gemini (free tier available, no credit card required):** Get a key at [Google AI Studio](https://aistudio.google.com), paste it into **Gemini API Key**.
    - **DeepSeek (optional, great as main or fallback):** Get a key at [DeepSeek Platform](https://platform.deepseek.com), paste it into **DeepSeek API Key**.
    - Keys are encrypted locally with Windows **DPAPI** before being written to disk.
@@ -93,7 +93,7 @@ Switch between a crisp Solid Dark (or Light) card and a clean Transparent Text-O
 | **Gemini** | `gemma-4-31b-it` | Open-weights multimodal Gemma preset via Gemini API |
 | **DeepSeek** | `deepseek-flash` | Default fallback model (also usable as primary) |
 
-You can also type any compatible custom model ID directly into the **Main** or **Fallback** model combo box in **Settings → AI Models & Fallback**.
+You can also type any compatible custom model ID directly into the **Main** or **Fallback** model combo box in **Settings → AI & Routing**.
 
 ---
 
@@ -113,8 +113,8 @@ You can also type any compatible custom model ID directly into the **Main** or *
 
 Updates work **out of the box with zero configuration** on the public `BitMantis01/CheatSheet` repository:
 
-- Shortly after startup, CheatSheet runs a quiet background check against GitHub Releases (using unauthenticated requests and direct `browser_download_url` downloads) and highlights the **Update** button in the Dashboard if a newer version is available.
-- You can also click **Check for Updates** anytime from the **Dashboard header**, **Settings → Updates**, or the **system tray menu**.
+- Shortly after startup, CheatSheet runs a quiet background check against GitHub Releases (using unauthenticated requests and direct `browser_download_url` downloads) and shows an accent indicator dot on the **Updates** tab in the sidebar if a newer version is available.
+- You can also open the **Updates** tab in the sidebar or click **Check for Updates** from the **system tray menu** anytime to check and read formatted Markdown release notes directly in the app.
 - Downloaded binaries are verified to be valid Windows PE executables and checked against the release's `CheatSheet.exe.sha256` checksum before swapping and restarting.
 - **GitHub Access Token (Optional):** Not needed for the public CheatSheet repo. Only provide a Fine-Grained Personal Access Token (`Contents: Read`) if you point **GitHub Repository** at a private fork or hit GitHub's unauthenticated API rate limit.
 

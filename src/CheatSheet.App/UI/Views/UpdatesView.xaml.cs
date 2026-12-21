@@ -1,105 +1,96 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using CheatSheet.App.Platform;
 using CheatSheet.Core.Interfaces;
 using CheatSheet.Core.Models;
 using WpfRoutedEventArgs = System.Windows.RoutedEventArgs;
+using WpfUserControl = System.Windows.Controls.UserControl;
 using WpfVisibility = System.Windows.Visibility;
-using WpfWindow = System.Windows.Window;
 
-namespace CheatSheet.App.UI;
+namespace CheatSheet.App.UI.Views;
 
-public partial class UpdateDialog : WpfWindow
+public partial class UpdatesView : WpfUserControl
 {
     private const string LogCategory = "Updater";
     private const double BytesPerMegabyte = 1024.0 * 1024.0;
 
-    private readonly IAppUpdateService _updateService;
-    private readonly IUpdateInstaller _updateInstaller;
-    private readonly Func<AppSettings> _getCurrentSettings;
-    private readonly Action _openSettingsAction;
-    private readonly IAppLogger _logger;
-    private readonly UpdateCheckResult? _initialResult;
+    private IAppUpdateService? _updateService;
+    private IUpdateInstaller? _updateInstaller;
+    private Func<AppSettings>? _getCurrentSettings;
+    private Action? _openSystemSettingsAction;
+    private IAppLogger? _logger;
 
-    // Must start true so XAML events during InitializeComponent() never touch uninitialized controls.
-    private bool _isInitializing = true;
-    private UpdateDialogState _state = UpdateDialogState.Checking;
     private UpdateCheckResult? _currentResult;
     private CancellationTokenSource? _activeOperationCts;
     private bool _isLaunchingInstaller;
+    private bool _isOperationRunning;
 
-    public UpdateDialog(
+    public UpdatesView()
+    {
+        InitializeComponent();
+    }
+
+    public event EventHandler<string>? UpdateAvailableDetected;
+
+    public void Initialize(
         IAppUpdateService updateService,
         IUpdateInstaller updateInstaller,
         Func<AppSettings> getCurrentSettings,
-        Action openSettingsAction,
-        IAppLogger logger,
-        UpdateCheckResult? initialResult = null)
+        Action openSystemSettingsAction,
+        IAppLogger logger)
     {
         _updateService = updateService ?? throw new ArgumentNullException(nameof(updateService));
         _updateInstaller = updateInstaller ?? throw new ArgumentNullException(nameof(updateInstaller));
         _getCurrentSettings = getCurrentSettings ?? throw new ArgumentNullException(nameof(getCurrentSettings));
-        _openSettingsAction = openSettingsAction ?? throw new ArgumentNullException(nameof(openSettingsAction));
+        _openSystemSettingsAction = openSystemSettingsAction ?? throw new ArgumentNullException(nameof(openSystemSettingsAction));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _initialResult = initialResult;
 
-        InitializeComponent();
-
-        CurrentVersionBadgeText.Text = FormatVersionLabel(_updateService.CurrentVersion);
-        HeaderSubtitleText.Text = ResolveRepositoryLabel(_getCurrentSettings().UpdateRepository);
-
-        _isInitializing = false;
-        Loaded += OnDialogLoaded;
+        InstalledVersionText.Text = $"Installed {FormatVersionLabel(_updateService.CurrentVersion)}";
+        IdleRepoText.Text = $"Check GitHub Releases for {ResolveRepositoryLabel(_getCurrentSettings().UpdateRepository)}.";
     }
 
-    protected override void OnClosing(CancelEventArgs e)
+    public void ApplyCachedResult(UpdateCheckResult result)
     {
-        if (!_isLaunchingInstaller)
-        {
-            CancelActiveOperation();
-        }
-
-        base.OnClosing(e);
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
-        Loaded -= OnDialogLoaded;
-        CancelAndDisposeActiveOperation();
-        base.OnClosed(e);
-    }
-
-    private async void OnDialogLoaded(object sender, WpfRoutedEventArgs e)
-    {
-        if (_isInitializing)
+        ArgumentNullException.ThrowIfNull(result);
+        if (_isOperationRunning || _isLaunchingInstaller)
         {
             return;
         }
 
-        Loaded -= OnDialogLoaded;
+        ApplyCheckResult(result);
+    }
 
-        if (_initialResult is not null)
+    public bool HasResult => _currentResult is not null;
+
+    public bool IsBusy => _isOperationRunning || _isLaunchingInstaller;
+
+    public void StartCheckIfIdle()
+    {
+        if (IsBusy)
         {
-            ApplyCheckResult(_initialResult);
             return;
         }
 
-        await RunUpdateCheckAsync();
+        _ = CheckForUpdatesAsync();
     }
 
-    private async Task RunUpdateCheckAsync()
+    public async Task CheckForUpdatesAsync()
     {
+        if (_updateService is null || _getCurrentSettings is null)
+        {
+            return;
+        }
+
         AppSettings settings = _getCurrentSettings();
         string repositoryLabel = ResolveRepositoryLabel(settings.UpdateRepository);
-        HeaderSubtitleText.Text = repositoryLabel;
-
         CancellationToken token = BeginNewOperation();
+        _isOperationRunning = true;
+        CheckForUpdatesButton.IsEnabled = false;
         ShowCheckingState(repositoryLabel);
 
         try
         {
             UpdateCheckResult result = await _updateService.CheckForUpdatesAsync(settings, token);
-            if (!IsLoaded)
+            if (token.IsCancellationRequested)
             {
                 return;
             }
@@ -108,19 +99,41 @@ public partial class UpdateDialog : WpfWindow
         }
         catch (OperationCanceledException)
         {
-            // Dialog closed or operation superseded.
+            if (_currentResult is not null)
+            {
+                ApplyCheckResult(_currentResult);
+            }
+            else
+            {
+                ShowIdleState();
+            }
         }
         catch (Exception ex)
         {
-            _logger.LogError(LogCategory, $"Unexpected error checking for updates: {ex.Message}");
-            if (IsLoaded)
-            {
-                ShowErrorState("Update Check Failed", "Unexpected error", ex.Message, showOpenSettings: false);
-            }
+            _logger?.LogError(LogCategory, $"Unexpected error checking for updates: {ex.Message}");
+            ShowErrorState("Update check failed", "Unexpected error", ex.Message, showSettingsAction: false);
         }
         finally
         {
+            _isOperationRunning = false;
+            CheckForUpdatesButton.IsEnabled = true;
             DisposeOperationIfMatching(token);
+        }
+    }
+
+    public void CancelActiveOperationIfNotInstalling()
+    {
+        if (!_isLaunchingInstaller)
+        {
+            CancelActiveOperation();
+        }
+    }
+
+    public void Detach()
+    {
+        if (!_isLaunchingInstaller)
+        {
+            CancelAndDisposeActiveOperation();
         }
     }
 
@@ -136,6 +149,7 @@ public partial class UpdateDialog : WpfWindow
 
             case UpdateCheckStatus.UpdateAvailable:
                 ShowAvailableState(result);
+                UpdateAvailableDetected?.Invoke(this, result.LatestVersion);
                 break;
 
             case UpdateCheckStatus.AuthenticationRequired:
@@ -144,56 +158,63 @@ public partial class UpdateDialog : WpfWindow
 
             case UpdateCheckStatus.NotConfigured:
                 ShowErrorState(
-                    "Not Configured",
+                    "Not configured",
                     "Update repository is not set",
                     result.ErrorMessage,
-                    showOpenSettings: true);
+                    showSettingsAction: true);
                 break;
 
             case UpdateCheckStatus.RateLimited:
                 ShowErrorState(
-                    "Rate Limited",
+                    "Rate limited",
                     "GitHub API rate limit reached",
                     result.ErrorMessage,
-                    showOpenSettings: true);
+                    showSettingsAction: true);
                 break;
 
             case UpdateCheckStatus.NetworkError:
                 ShowErrorState(
-                    "Network Error",
+                    "Network error",
                     "Could not reach GitHub",
                     result.ErrorMessage,
-                    showOpenSettings: false);
+                    showSettingsAction: false);
                 break;
 
             default:
                 ShowErrorState(
-                    "Update Check Failed",
+                    "Update check failed",
                     "Could not check for updates",
                     string.IsNullOrWhiteSpace(result.ErrorMessage)
                         ? "GitHub returned an unexpected response."
                         : result.ErrorMessage,
-                    showOpenSettings: false);
+                    showSettingsAction: false);
                 break;
         }
     }
 
     private async Task StartDownloadAndInstallAsync(UpdateCheckResult update)
     {
+        if (_updateService is null || _updateInstaller is null || _getCurrentSettings is null)
+        {
+            return;
+        }
+
         string? targetExecutablePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(targetExecutablePath))
         {
             ShowErrorState(
-                "Install Failed",
+                "Install failed",
                 "Could not locate current executable",
                 "Unable to determine the running CheatSheet executable path.",
-                showOpenSettings: false);
+                showSettingsAction: false);
             return;
         }
 
         AppSettings settings = _getCurrentSettings();
         string updatesDirectory = WindowsUpdateInstaller.GetDefaultUpdatesDirectory();
         CancellationToken token = BeginNewOperation();
+        _isOperationRunning = true;
+        CheckForUpdatesButton.IsEnabled = false;
 
         ShowProgressState(
             title: $"Downloading {FormatVersionLabel(update.LatestVersion)}…",
@@ -224,7 +245,7 @@ public partial class UpdateDialog : WpfWindow
         catch (OperationCanceledException)
         {
             _isLaunchingInstaller = false;
-            if (IsLoaded && _currentResult is { Status: UpdateCheckStatus.UpdateAvailable })
+            if (_currentResult is { Status: UpdateCheckStatus.UpdateAvailable })
             {
                 ShowAvailableState(_currentResult);
             }
@@ -232,31 +253,34 @@ public partial class UpdateDialog : WpfWindow
         catch (Exception ex)
         {
             _isLaunchingInstaller = false;
-            _logger.LogError(LogCategory, $"Update download or install failed: {ex.Message}");
-            if (IsLoaded)
-            {
-                ShowErrorState(
-                    "Install Failed",
-                    "Could not install update",
-                    ex.Message,
-                    showOpenSettings: false);
-            }
+            _logger?.LogError(LogCategory, $"Update download or install failed: {ex.Message}");
+            ShowErrorState(
+                "Install failed",
+                "Could not install update",
+                ex.Message,
+                showSettingsAction: false);
         }
         finally
         {
+            _isOperationRunning = false;
+            if (!_isLaunchingInstaller)
+            {
+                CheckForUpdatesButton.IsEnabled = true;
+            }
+
             DisposeOperationIfMatching(token);
         }
     }
 
     private void OnDownloadProgressReported(UpdateDownloadProgress progress)
     {
-        if (!IsLoaded || _isLaunchingInstaller)
+        if (_isLaunchingInstaller)
         {
             return;
         }
 
         bool isVerifying = progress.StatusMessage.Contains("Verifying", StringComparison.OrdinalIgnoreCase);
-        ProgressTitleText.Text = isVerifying ? "Verifying update…" : "Downloading update…";
+        ProgressTitleText.Text = isVerifying ? "Verifying checksum…" : "Downloading update…";
         ProgressSubtitleText.Text = progress.StatusMessage;
         ProgressBytesText.Text = FormatByteProgress(progress.BytesReceived, progress.TotalBytes);
 
@@ -274,91 +298,91 @@ public partial class UpdateDialog : WpfWindow
         }
     }
 
+    private void ShowIdleState()
+    {
+        SetActivePanel(IdlePanel);
+        HideChangelog();
+    }
+
     private void ShowCheckingState(string repositoryLabel)
     {
-        SetActivePanel(UpdateDialogState.Checking);
         CheckingRepoText.Text = $"Contacting {repositoryLabel}…";
-        OpenGitHubButton.Visibility = WpfVisibility.Collapsed;
-        SecondaryActionButton.Content = "Cancel";
-        SecondaryActionButton.IsEnabled = true;
-        PrimaryActionButton.Visibility = WpfVisibility.Collapsed;
+        SetActivePanel(CheckingPanel);
+        HideChangelog();
     }
 
     private void ShowUpToDateState(UpdateCheckResult result)
     {
-        SetActivePanel(UpdateDialogState.UpToDate);
-        UpToDateMessageText.Text = $"CheatSheet {FormatVersionLabel(result.CurrentVersion)} is up to date.";
+        string currentLabel = FormatVersionLabel(result.CurrentVersion);
+        UpToDateTitleText.Text = "You're up to date";
         UpToDateDetailText.Text = string.IsNullOrWhiteSpace(result.LatestVersion)
-            ? "You are running the latest published release."
-            : $"Latest GitHub release: {FormatVersionLabel(result.LatestVersion)}.";
+            ? $"CheatSheet {currentLabel} is the latest published release."
+            : $"CheatSheet {currentLabel} matches the latest release ({FormatVersionLabel(result.LatestVersion)}).";
 
-        OpenGitHubButton.Visibility = HasValidWebUrl(result.ReleasePageUrl)
+        UpToDateGitHubButton.Visibility = HasValidWebUrl(result.ReleasePageUrl)
             ? WpfVisibility.Visible
             : WpfVisibility.Collapsed;
-        SecondaryActionButton.Content = "Close";
-        SecondaryActionButton.IsEnabled = true;
-        PrimaryActionButton.Content = "Check Again";
-        PrimaryActionButton.Visibility = WpfVisibility.Visible;
-        PrimaryActionButton.IsEnabled = true;
+
+        SetActivePanel(UpToDatePanel);
+
+        if (!string.IsNullOrWhiteSpace(result.ReleaseNotes))
+        {
+            string versionLabel = !string.IsNullOrWhiteSpace(result.LatestVersion)
+                ? FormatVersionLabel(result.LatestVersion)
+                : currentLabel;
+            ShowChangelog($"Release Notes — {versionLabel}", result.ReleaseNotes);
+        }
+        else
+        {
+            HideChangelog();
+        }
     }
 
     private void ShowAvailableState(UpdateCheckResult result)
     {
-        SetActivePanel(UpdateDialogState.Available);
+        string latestLabel = FormatVersionLabel(result.LatestVersion);
         VersionTransitionText.Text =
-            $"{FormatVersionLabel(result.CurrentVersion)} → {FormatVersionLabel(result.LatestVersion)}";
-        ReleaseNameText.Text = string.IsNullOrWhiteSpace(result.ReleaseName)
-            ? $"CheatSheet {FormatVersionLabel(result.LatestVersion)}"
-            : result.ReleaseName.Trim();
-        ReleaseNotesTextBox.Text = string.IsNullOrWhiteSpace(result.ReleaseNotes)
-            ? "No release notes provided for this version."
-            : result.ReleaseNotes.Trim();
-        AssetNameText.Text = string.IsNullOrWhiteSpace(result.AssetName) ? "CheatSheet.exe" : result.AssetName;
-        AssetSizeText.Text = result.AssetSizeBytes > 0 ? FormatMegabytes(result.AssetSizeBytes) : "Size unknown";
+            $"{FormatVersionLabel(result.CurrentVersion)} → {latestLabel}";
 
-        OpenGitHubButton.Visibility = HasValidWebUrl(result.ReleasePageUrl)
+        string assetName = string.IsNullOrWhiteSpace(result.AssetName) ? "CheatSheet.exe" : result.AssetName;
+        string sizeLabel = result.AssetSizeBytes > 0 ? FormatMegabytes(result.AssetSizeBytes) : "size unknown";
+        AssetInfoText.Text = $"{assetName} · {sizeLabel}";
+
+        AvailableGitHubButton.Visibility = HasValidWebUrl(result.ReleasePageUrl)
             ? WpfVisibility.Visible
             : WpfVisibility.Collapsed;
-        SecondaryActionButton.Content = "Later";
-        SecondaryActionButton.IsEnabled = true;
-        PrimaryActionButton.Content = "Download & Install";
-        PrimaryActionButton.Visibility = WpfVisibility.Visible;
-        PrimaryActionButton.IsEnabled = true;
+
+        SetActivePanel(AvailablePanel);
+        ShowChangelog($"Release Notes — {latestLabel}", result.ReleaseNotes);
     }
 
     private void ShowAuthRequiredState(UpdateCheckResult result)
     {
-        SetActivePanel(UpdateDialogState.AuthenticationRequired);
-        string repoLabel = ResolveRepositoryLabel(_getCurrentSettings().UpdateRepository);
+        string repoLabel = ResolveRepositoryLabel(_getCurrentSettings?.Invoke().UpdateRepository);
         AuthGuidanceText.Text =
-            $"No GitHub token is needed for public repositories with published releases. For private repositories or forks ({repoLabel}), create a Fine-Grained GitHub Personal Access Token with Contents (Read-only) permission in Settings → Updates — or clear any expired token saved there.";
+            $"Public repositories with published releases do not need a token. For private repositories or forks ({repoLabel}), add a fine-grained GitHub token with Contents (Read-only) access in Settings → Shortcuts & System — or clear an expired token.";
         AuthDetailText.Text = result.ErrorMessage;
+        AuthDetailText.Visibility = string.IsNullOrWhiteSpace(result.ErrorMessage)
+            ? WpfVisibility.Collapsed
+            : WpfVisibility.Visible;
 
-        OpenGitHubButton.Visibility = WpfVisibility.Collapsed;
-        SecondaryActionButton.Content = "Close";
-        SecondaryActionButton.IsEnabled = true;
-        PrimaryActionButton.Content = "Open Settings";
-        PrimaryActionButton.Visibility = WpfVisibility.Visible;
-        PrimaryActionButton.IsEnabled = true;
+        SetActivePanel(AuthRequiredPanel);
+        HideChangelog();
     }
 
     private void ShowErrorState(
         string badgeText,
         string titleText,
         string messageText,
-        bool showOpenSettings)
+        bool showSettingsAction)
     {
-        SetActivePanel(showOpenSettings ? UpdateDialogState.ErrorWithSettings : UpdateDialogState.Error);
         ErrorBadgeText.Text = badgeText;
         ErrorTitleText.Text = titleText;
         ErrorMessageText.Text = messageText;
+        ErrorSettingsButton.Visibility = showSettingsAction ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
-        OpenGitHubButton.Visibility = WpfVisibility.Collapsed;
-        SecondaryActionButton.Content = "Close";
-        SecondaryActionButton.IsEnabled = true;
-        PrimaryActionButton.Content = showOpenSettings ? "Open Settings" : "Check Again";
-        PrimaryActionButton.Visibility = WpfVisibility.Visible;
-        PrimaryActionButton.IsEnabled = true;
+        SetActivePanel(ErrorPanel);
+        HideChangelog();
     }
 
     private void ShowProgressState(
@@ -368,88 +392,70 @@ public partial class UpdateDialog : WpfWindow
         double percentage,
         bool isIndeterminate)
     {
-        SetActivePanel(UpdateDialogState.Progress);
         ProgressTitleText.Text = title;
         ProgressSubtitleText.Text = subtitle;
         ProgressBytesText.Text = bytesText;
         DownloadProgressBar.IsIndeterminate = isIndeterminate;
         DownloadProgressBar.Value = percentage;
         ProgressPercentText.Text = isIndeterminate ? "…" : $"{percentage:0}%";
+        CancelDownloadButton.IsEnabled = true;
 
-        OpenGitHubButton.Visibility = WpfVisibility.Collapsed;
-        SecondaryActionButton.Content = "Cancel";
-        SecondaryActionButton.IsEnabled = true;
-        PrimaryActionButton.Visibility = WpfVisibility.Collapsed;
+        SetActivePanel(ProgressPanel);
     }
 
     private void ShowRestartingState()
     {
-        SetActivePanel(UpdateDialogState.Installing);
         ProgressTitleText.Text = "Restarting…";
         ProgressSubtitleText.Text = "Applying verified update and relaunching CheatSheet…";
         DownloadProgressBar.IsIndeterminate = true;
         ProgressPercentText.Text = "100%";
+        CancelDownloadButton.IsEnabled = false;
 
-        SecondaryActionButton.Content = "Cancel";
-        SecondaryActionButton.IsEnabled = false;
-        PrimaryActionButton.Visibility = WpfVisibility.Collapsed;
+        SetActivePanel(ProgressPanel);
     }
 
-    private void SetActivePanel(UpdateDialogState state)
+    private void ShowChangelog(string heading, string? markdown)
     {
-        _state = state;
-        CheckingPanel.Visibility = state == UpdateDialogState.Checking ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        UpToDatePanel.Visibility = state == UpdateDialogState.UpToDate ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        AvailablePanel.Visibility = state == UpdateDialogState.Available ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-        AuthRequiredPanel.Visibility = state == UpdateDialogState.AuthenticationRequired
-            ? WpfVisibility.Visible
-            : WpfVisibility.Collapsed;
-        ErrorPanel.Visibility = state is UpdateDialogState.Error or UpdateDialogState.ErrorWithSettings
-            ? WpfVisibility.Visible
-            : WpfVisibility.Collapsed;
-        ProgressPanel.Visibility = state is UpdateDialogState.Progress or UpdateDialogState.Installing
-            ? WpfVisibility.Visible
-            : WpfVisibility.Collapsed;
+        ChangelogHeadingText.Text = heading;
+        ChangelogHost.Content = ReleaseNotesRenderer.Render(
+            markdown,
+            errorMessage => _logger?.LogWarning(LogCategory, $"Could not open release note link: {errorMessage}"));
+        ChangelogSection.Visibility = WpfVisibility.Visible;
     }
 
-    private async void OnPrimaryActionClicked(object sender, WpfRoutedEventArgs e)
+    private void HideChangelog()
     {
-        switch (_state)
+        ChangelogHost.Content = null;
+        ChangelogSection.Visibility = WpfVisibility.Collapsed;
+    }
+
+    private void SetActivePanel(System.Windows.FrameworkElement activePanel)
+    {
+        IdlePanel.Visibility = ReferenceEquals(activePanel, IdlePanel) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        CheckingPanel.Visibility = ReferenceEquals(activePanel, CheckingPanel) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        UpToDatePanel.Visibility = ReferenceEquals(activePanel, UpToDatePanel) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        AvailablePanel.Visibility = ReferenceEquals(activePanel, AvailablePanel) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        ProgressPanel.Visibility = ReferenceEquals(activePanel, ProgressPanel) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        AuthRequiredPanel.Visibility = ReferenceEquals(activePanel, AuthRequiredPanel) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+        ErrorPanel.Visibility = ReferenceEquals(activePanel, ErrorPanel) ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+    }
+
+    private void OnCheckForUpdatesClicked(object sender, WpfRoutedEventArgs e) =>
+        StartCheckIfIdle();
+
+    private async void OnDownloadInstallClicked(object sender, WpfRoutedEventArgs e)
+    {
+        if (_currentResult is { Status: UpdateCheckStatus.UpdateAvailable })
         {
-            case UpdateDialogState.Available when _currentResult is not null:
-                await StartDownloadAndInstallAsync(_currentResult);
-                break;
-
-            case UpdateDialogState.AuthenticationRequired:
-            case UpdateDialogState.ErrorWithSettings:
-                _openSettingsAction();
-                Close();
-                break;
-
-            case UpdateDialogState.UpToDate:
-            case UpdateDialogState.Error:
-                await RunUpdateCheckAsync();
-                break;
+            await StartDownloadAndInstallAsync(_currentResult);
         }
     }
 
-    private void OnSecondaryActionClicked(object sender, WpfRoutedEventArgs e)
-    {
-        if (_state == UpdateDialogState.Progress)
-        {
-            CancelActiveOperation();
-            return;
-        }
+    private void OnCancelClicked(object sender, WpfRoutedEventArgs e) =>
+        CancelActiveOperation();
 
-        if (_state == UpdateDialogState.Checking)
-        {
-            CancelActiveOperation();
-            Close();
-            return;
-        }
-
-        Close();
-    }
+    private void OnOpenSystemSettingsClicked(object sender, WpfRoutedEventArgs e) =>
+        _openSystemSettingsAction?.Invoke();
 
     private void OnOpenGitHubClicked(object sender, WpfRoutedEventArgs e)
     {
@@ -469,7 +475,7 @@ public partial class UpdateDialog : WpfWindow
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(LogCategory, $"Could not open GitHub release page: {ex.Message}");
+            _logger?.LogWarning(LogCategory, $"Could not open GitHub release page: {ex.Message}");
         }
     }
 
@@ -529,7 +535,7 @@ public partial class UpdateDialog : WpfWindow
             ? AppSettings.DefaultUpdateRepository
             : repository.Trim();
 
-    private static string FormatVersionLabel(string version)
+    private static string FormatVersionLabel(string? version)
     {
         string trimmed = (version ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(trimmed))
@@ -547,16 +553,4 @@ public partial class UpdateDialog : WpfWindow
         totalBytes is > 0
             ? $"{FormatMegabytes(bytesReceived)} / {FormatMegabytes(totalBytes.Value)}"
             : FormatMegabytes(bytesReceived);
-
-    private enum UpdateDialogState
-    {
-        Checking,
-        UpToDate,
-        Available,
-        AuthenticationRequired,
-        Error,
-        ErrorWithSettings,
-        Progress,
-        Installing
-    }
 }

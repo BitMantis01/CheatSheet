@@ -8,21 +8,19 @@ namespace CheatSheet.App.UI;
 
 internal sealed class HistoryEntryViewModel
 {
-    private const int MaxCardPreviewLength = 96;
+    private const int MaxCardPreviewLength = 72;
 
     private static readonly WpfBrush SuccessDotBrush = CreateFrozenBrush(0x34, 0xD3, 0x99);
     private static readonly WpfBrush ErrorDotBrush = CreateFrozenBrush(0xF8, 0x71, 0x71);
-    private static readonly WpfBrush PrimaryModelBadgeBg = CreateFrozenBrush(0x1E, 0x29, 0x3B);
-    private static readonly WpfBrush PrimaryModelBadgeFg = CreateFrozenBrush(0x93, 0xC5, 0xFD);
-    private static readonly WpfBrush FallbackModelBadgeBg = CreateFrozenBrush(0x3B, 0x26, 0x0B);
-    private static readonly WpfBrush FallbackModelBadgeFg = CreateFrozenBrush(0xFB, 0xBF, 0x24);
+    private static readonly WpfBrush PrimaryModelBrush = CreateFrozenBrush(0x94, 0xA3, 0xB8);
+    private static readonly WpfBrush FallbackModelBrush = CreateFrozenBrush(0xFB, 0xBF, 0x24);
 
     public HistoryEntryViewModel(PromptHistoryEntry entry)
     {
         Entry = entry ?? throw new ArgumentNullException(nameof(entry));
 
         DateTimeOffset localTime = entry.Timestamp.ToLocalTime();
-        ClockTimestamp = localTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        ClockTimestamp = localTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         FullTimestamp = localTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         DurationLabel = FormatDuration(entry.DurationMs);
         DimensionsLabel = entry.RegionWidth > 0 && entry.RegionHeight > 0
@@ -31,14 +29,14 @@ internal sealed class HistoryEntryViewModel
 
         ModelBadgeText = string.IsNullOrWhiteSpace(entry.ModelUsed) ? "Unknown model" : entry.ModelUsed.Trim();
         PrimaryModelText = string.IsNullOrWhiteSpace(entry.PrimaryModel) ? ModelBadgeText : entry.PrimaryModel.Trim();
+        MetaSummary = $"{ModelBadgeText} · {ClockTimestamp} · {DurationLabel}";
 
         CardSummary = entry.IsSuccess
             ? BuildCardSummary(entry.FinalAnswer, "(No final answer returned)")
             : BuildCardSummary(entry.ErrorMessage, $"Error: {entry.ErrorKind}");
 
         StatusDotBrush = entry.IsSuccess ? SuccessDotBrush : ErrorDotBrush;
-        ModelBadgeBackground = entry.UsedFallback ? FallbackModelBadgeBg : PrimaryModelBadgeBg;
-        ModelBadgeForeground = entry.UsedFallback ? FallbackModelBadgeFg : PrimaryModelBadgeFg;
+        MetaForeground = entry.UsedFallback ? FallbackModelBrush : PrimaryModelBrush;
     }
 
     public PromptHistoryEntry Entry { get; }
@@ -48,10 +46,10 @@ internal sealed class HistoryEntryViewModel
     public string DimensionsLabel { get; }
     public string ModelBadgeText { get; }
     public string PrimaryModelText { get; }
+    public string MetaSummary { get; }
     public string CardSummary { get; }
     public WpfBrush StatusDotBrush { get; }
-    public WpfBrush ModelBadgeBackground { get; }
-    public WpfBrush ModelBadgeForeground { get; }
+    public WpfBrush MetaForeground { get; }
 
     public bool MatchesFilter(string filterText)
     {
@@ -134,18 +132,18 @@ internal sealed class HistoryEntryViewModel
 
 internal sealed class LogEntryViewModel
 {
-    private static readonly WpfBrush InfoBg = CreateFrozenBrush(0x17, 0x25, 0x3D);
-    private static readonly WpfBrush InfoFg = CreateFrozenBrush(0x38, 0xBD, 0xF8);
-    private static readonly WpfBrush WarnBg = CreateFrozenBrush(0x3B, 0x26, 0x0B);
+    private static readonly WpfBrush InfoFg = CreateFrozenBrush(0x5E, 0xEA, 0xD4);
+    private static readonly WpfBrush InfoBg = CreateFrozenBrush(0x16, 0x26, 0x2A);
     private static readonly WpfBrush WarnFg = CreateFrozenBrush(0xFB, 0xBF, 0x24);
-    private static readonly WpfBrush ErrorBg = CreateFrozenBrush(0x3F, 0x15, 0x18);
+    private static readonly WpfBrush WarnBg = CreateFrozenBrush(0x2B, 0x22, 0x10);
     private static readonly WpfBrush ErrorFg = CreateFrozenBrush(0xF8, 0x71, 0x71);
+    private static readonly WpfBrush ErrorBg = CreateFrozenBrush(0x2C, 0x15, 0x18);
 
     public LogEntryViewModel(AppLogEntry entry)
     {
         Entry = entry ?? throw new ArgumentNullException(nameof(entry));
-        ClockTimestamp = $"[{entry.Timestamp.ToLocalTime():HH:mm:ss}]";
-        CategoryLabel = $"[{entry.Category}]";
+        ClockTimestamp = entry.Timestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        CategoryLabel = entry.Category;
         Message = entry.Message;
 
         (LevelText, LevelBackground, LevelForeground) = entry.Level switch
@@ -188,9 +186,4 @@ internal sealed class LogEntryViewModel
         brush.Freeze();
         return brush;
     }
-}
-
-internal sealed record LogLevelFilterOption(string Label, AppLogLevel? Level)
-{
-    public override string ToString() => Label;
 }

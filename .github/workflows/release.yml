@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore CheatSheet.sln
+
+      - name: Run unit tests
+        run: dotnet test tests/CheatSheet.Tests/CheatSheet.Tests.csproj -c Release --no-restore
+
+      - name: Extract version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $ver = $tag -replace '^[vV]', ''
+          $corePart = ($ver -split '-')[0]
+          $parts = $corePart.Split('.')
+          $major = if ($parts.Length -ge 1) { $parts[0] } else { '1' }
+          $minor = if ($parts.Length -ge 2) { $parts[1] } else { '0' }
+          $patch = if ($parts.Length -ge 3) { $parts[2] } else { '0' }
+          $assemblyVer = "$major.$minor.$patch.0"
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "assembly_version=$assemblyVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Publish single-file win-x64 executable
+        run: >
+          dotnet publish src/CheatSheet.App/CheatSheet.App.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -p:DebugSymbols=false
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:AssemblyVersion=${{ steps.version.outputs.assembly_version }}
+          -p:FileVersion=${{ steps.version.outputs.assembly_version }}
+          -p:InformationalVersion=${{ steps.version.outputs.version }}
+          -p:IncludeSourceRevisionInInformationalVersion=false
+          -o publish
+
+      - name: Prepare release assets and SHA-256 checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $publishedExe = Get-ChildItem -Path publish -Filter "*.exe" | Select-Object -First 1
+          if (-not $publishedExe) {
+            throw "Published .exe not found in publish/"
+          }
+          $targetExe = Join-Path "release-assets" "CheatSheet.exe"
+          Copy-Item -Path $publishedExe.FullName -Destination $targetExe -Force
+          $hash = (Get-FileHash -Path $targetExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  CheatSheet.exe" | Set-Content -Path (Join-Path "release-assets" "CheatSheet.exe.sha256") -Encoding Ascii
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/CheatSheet.exe
+            release-assets/CheatSheet.exe.sha256

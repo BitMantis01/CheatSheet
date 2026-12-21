@@ -1,0 +1,32 @@
+<Window x:Class="CheatSheet.App.UI.SelectionOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
+        Background="#01000000"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Cursor="Cross">
+    <Canvas x:Name="SelectionCanvas"
+            Background="Transparent"
+            SnapsToDevicePixels="True"
+            MouseLeftButtonDown="OnCanvasMouseLeftButtonDown"
+            MouseMove="OnCanvasMouseMove"
+            MouseLeftButtonUp="OnCanvasMouseLeftButtonUp"
+            MouseRightButtonDown="OnCanvasMouseRightButtonDown">
+        <Rectangle x:Name="SelectionBox"
+                   Visibility="Collapsed"
+                   Stroke="#000000"
+                   StrokeThickness="1"
+                   StrokeDashArray="4,3"
+                   Fill="Transparent"
+                   Opacity="0.75"
+                   SnapsToDevicePixels="True"
+                   RenderOptions.EdgeMode="Aliased"
+                   IsHitTestVisible="False" />
+    </Canvas>
+</Window>

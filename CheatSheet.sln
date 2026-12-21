@@ -1,0 +1,33 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CheatSheet.Core", "src\CheatSheet.Core\CheatSheet.Core.csproj", "{B7E1C4A2-8F3D-4A1E-9C52-1D6F8A3B4E01}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CheatSheet.App", "src\CheatSheet.App\CheatSheet.App.csproj", "{C4F2D8B5-3A7E-4B2C-8D61-2E7A9B4C5F02}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CheatSheet.Tests", "tests\CheatSheet.Tests\CheatSheet.Tests.csproj", "{D9A3E1C6-5B8F-4C3D-AE70-3F8BAC5D6003}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B7E1C4A2-8F3D-4A1E-9C52-1D6F8A3B4E01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7E1C4A2-8F3D-4A1E-9C52-1D6F8A3B4E01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7E1C4A2-8F3D-4A1E-9C52-1D6F8A3B4E01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7E1C4A2-8F3D-4A1E-9C52-1D6F8A3B4E01}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C4F2D8B5-3A7E-4B2C-8D61-2E7A9B4C5F02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C4F2D8B5-3A7E-4B2C-8D61-2E7A9B4C5F02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C4F2D8B5-3A7E-4B2C-8D61-2E7A9B4C5F02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C4F2D8B5-3A7E-4B2C-8D61-2E7A9B4C5F02}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D9A3E1C6-5B8F-4C3D-AE70-3F8BAC5D6003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D9A3E1C6-5B8F-4C3D-AE70-3F8BAC5D6003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D9A3E1C6-5B8F-4C3D-AE70-3F8BAC5D6003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D9A3E1C6-5B8F-4C3D-AE70-3F8BAC5D6003}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
